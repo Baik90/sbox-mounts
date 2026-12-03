@@ -68,18 +68,4 @@ public sealed class JediOutcastMount : IdTech3Mount
 	};
 	public override GameProfile Profile => _profile;
 }
-
-public sealed class JediAcademyMount : IdTech3Mount
-{
-	public override string Ident => "jka";
-	public override string Title => "Jedi Knight: Jedi Academy";
-	protected override long AppId => 6020;
-	protected override string BaseDirectory => "GameData/base";
-
-	readonly GameProfile _profile = new ()
-	{
-		LightShift = 1
-	};
-	public override GameProfile Profile => _profile;
-}
 */
