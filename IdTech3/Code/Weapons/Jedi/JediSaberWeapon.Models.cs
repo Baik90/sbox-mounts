@@ -34,8 +34,12 @@ public sealed partial class JediSaberWeapon
 		{
 			SaberData = JediSaberDefinition.Load( mount, Hilt );
 			loadedHilt = Hilt;
-			hiltModel = Model.Load( "mount://jediacademy/" + SaberData.Model + ".vmdl" );
-			bladeBolt = GhoulBolt.Load( mount, SaberData.Model, hiltModel, "*blade1" ) ?? GhoulBolt.Load( mount, SaberData.Model, hiltModel, "*flash" );
+			var modelMount = ModelOverridePath?.StartsWith( "mount://jk2/", StringComparison.Ordinal ) == true
+				? Sandbox.Mounting.Directory.Get( "jk2" ) as JediMount : mount;
+			string source = modelMount is JediOutcastMount ? ModelOverridePath["mount://jk2/".Length..^5] : SaberData.Model;
+			modelMount ??= mount;
+			hiltModel = Model.Load( $"mount://{modelMount.Ident}/{source}.vmdl" );
+			bladeBolt = GhoulBolt.Load( modelMount, source, hiltModel, "*blade1" ) ?? GhoulBolt.Load( modelMount, source, hiltModel, "*flash" );
 		}
 	}
 	private Transform HiltPose( Transform eye )

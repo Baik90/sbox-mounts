@@ -113,7 +113,7 @@ public sealed class GlmMesh
 		}
 
 		string anim = r.Text( 72, 64 ).Replace( '\\', '/' ).ToLowerInvariant();
-		if ( anim != "*default" && JediAcademyMount.Normalize( anim ) == null )
+		if ( anim != "*default" && JediMount.Normalize( anim ) == null )
 			throw new InvalidDataException( "Invalid GLA path" );
 		return new GlmMesh
 		{

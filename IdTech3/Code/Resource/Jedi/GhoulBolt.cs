@@ -12,7 +12,7 @@ public sealed class GhoulBolt
 		longest = longSide;
 		shortest = shortSide;
 	}
-	public static GhoulBolt Load( JediAcademyMount mount, string source, Model model, string name )
+	public static GhoulBolt Load( JediMount mount, string source, Model model, string name )
 	{
 		var mesh = GlmMesh.Parse( mount.ReadFile( source ) );
 		var surface = mesh.Surfaces.FirstOrDefault( s => s.Name == name );

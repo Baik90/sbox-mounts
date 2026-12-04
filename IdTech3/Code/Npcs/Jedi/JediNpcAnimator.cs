@@ -10,7 +10,7 @@ public sealed class JediNpcAnimator : Component
 		get; set;
 	}
 	private readonly JediCharacterPose pose = new();
-	private Task<JediAcademyMount> mountTask;
+	private Task<JediMount> mountTask;
 	private GhoulBolt weaponBolt;
 	private Model boltModel;
 	private bool ragdollOwnsPose;
@@ -64,10 +64,11 @@ public sealed class JediNpcAnimator : Component
 		if ( !pose.Apply( renderer, legs, locomotion.Playback, torso, time, Npc.AimPitch, blendSeconds: blend, mirrorLegs: locomotion.MirrorLegs, followLegsTime: followLegsTime )
 			&& (Npc.Weapon is not JediSaberWeapon || !pose.Apply( renderer, legs, locomotion.Playback, "both_stand2", 0, Npc.AimPitch, blendSeconds: blend, mirrorLegs: locomotion.MirrorLegs )) )
 			return;
-		mountTask ??= GetMount();
+		string mountId = Npc.ModelPath?.StartsWith( "mount://jk2/", StringComparison.Ordinal ) == true ? "jk2" : "jediacademy";
+		mountTask ??= GetMount( mountId );
 		if ( mountTask.IsCompletedSuccessfully && boltModel != model )
 		{
-			weaponBolt = GhoulBolt.Load( mountTask.Result, Npc.ModelPath.Replace( "mount://jediacademy/", "" ).Replace( ".vmdl", "" ), model, "*r_hand" );
+			weaponBolt = GhoulBolt.Load( mountTask.Result, Npc.ModelPath[$"mount://{mountId}/".Length..^5], model, "*r_hand" );
 			boltModel = model;
 		}
 		if ( Npc.Weapon is JediWeapon weapon && weapon.WorldModel.IsValid() && weaponBolt != null )
@@ -80,7 +81,7 @@ public sealed class JediNpcAnimator : Component
 				weapon.WorldModel.WorldTransform = hand;
 		}
 	}
-	private static async Task<JediAcademyMount> GetMount() => await Sandbox.Mounting.Directory.Mount( "jediacademy" ) as JediAcademyMount;
+	private static async Task<JediMount> GetMount( string ident ) => await Sandbox.Mounting.Directory.Mount( ident ) as JediMount;
 	protected override void OnDisabled()
 	{
 		ragdollOwnsPose = false;

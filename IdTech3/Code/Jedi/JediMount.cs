@@ -2,19 +2,16 @@ using IdTech3.Formats;
 
 namespace IdTech3.jedi;
 
-/// <summary>Mounts local Jedi Academy resources without extracting or redistributing game files.</summary>
-public sealed partial class JediAcademyMount : IdTech3Mount
+/// <summary>Mounts local Jedi Knight resources without extracting or redistributing game files.</summary>
+public abstract partial class JediMount : IdTech3Mount
 {
 	protected override string BaseDirectory => "GameData/base";
-	private const string CollisionCookie = "JediAcademy.CollisionMode";
+	private string CollisionCookie => this is JediAcademyMount ? "JediAcademy.CollisionMode" : $"{Ident}.CollisionMode";
 	private readonly object gate = new();
 	private BaseFileSystem installation;
 	private LayeredFileSystem fileSystem;
 	private IEnumerable<string> FilePaths => fileSystem?.Files ?? Array.Empty<string>();
 
-	public override string Ident => "jediacademy";
-	public override string Title => "Star Wars Jedi Knight: Jedi Academy";
-	protected override long AppId => 6020;
 	public override GameProfile Profile { get; } = new()
 	{
 		LightShift = 1,
@@ -34,7 +31,7 @@ public sealed partial class JediAcademyMount : IdTech3Mount
 	protected override void Initialize( InitializeContext context )
 	{
 		CollisionMode = Game.Cookies?.Get<int>( CollisionCookie, 0 ) == 1 ? Md3CollisionMode.TriangleMesh : Md3CollisionMode.ConvexHulls;
-		installation = context.GetFileSystem( 6020 );
+		installation = context.GetFileSystem( AppId );
 		IsInstalled = installation?.FileExists( BaseDirectory + "/assets1.pk3" ) == true;
 	}
 	protected override Task Mount( MountContext context )
@@ -49,7 +46,7 @@ public sealed partial class JediAcademyMount : IdTech3Mount
 				var archives = OpenArchives( installation, BaseDirectory, strict: true ).ToArray();
 				fileSystem = new LayeredFileSystem( "base", archives );
 				RegisterAll( context );
-				Log.Info( $"Jedi Academy: {fileSystem.Files.Count()} files indexed from {archives.Length} PK3 archives." );
+				Log.Info( $"{Title}: {fileSystem.Files.Count()} files indexed from {archives.Length} PK3 archives." );
 				return CompileShaderAndFinish();
 			}
 			catch { Shutdown(); throw; }
@@ -72,7 +69,7 @@ public sealed partial class JediAcademyMount : IdTech3Mount
 			await Refresh();
 		else
 			await Sandbox.Mounting.Directory.Mount( Ident );
-		Log.Info( $"Jedi Academy collision: {mode}. Recreate existing colliders to use the new model physics." );
+		Log.Info( $"{Title} collision: {mode}. Recreate existing colliders to use the new model physics." );
 	}
 	protected override void Shutdown()
 	{

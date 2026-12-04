@@ -3,7 +3,7 @@ namespace IdTech3.jedi;
 /// <summary>Scene thumbnails must not instantiate map geometry, physics or the character test scenes.</summary>
 internal static class JediSceneThumbnails
 {
-	public static Texture Load( JediAcademyMount mount, string stem )
+	public static Texture Load( JediMount mount, string stem )
 	{
 		foreach ( var extension in new[] { ".jpg", ".png", ".tga" } )
 		{

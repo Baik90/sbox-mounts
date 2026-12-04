@@ -2,8 +2,33 @@ using IdTech3.Formats;
 
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
+	private void RegisterOutcastPrefabs( MountContext context )
+	{
+		foreach ( var weapon in JediWeapons.All )
+		{
+			var model = OutcastWeaponModel( weapon );
+			if ( !fileSystem.Exists( model ) ) continue;
+			var loader = new JediWeaponLoader( weapon, modelOverride: model );
+			loader.Tags.Add( "weapon" );
+			context.Add( ResourceType.PrefabFile, weapon.PrefabPath, loader );
+		}
+		foreach ( var preset in JediNpcPresets.All )
+		{
+			if ( !fileSystem.Exists( $"models/players/{preset.Model}/model.glm" ) ) continue;
+			var weapon = JediWeapons.Get( preset.Weapon );
+			var weaponMount = fileSystem.Exists( OutcastWeaponModel( weapon ) ) ? Ident : "jediacademy";
+			var loader = new JediNpcLoader( preset, $"mount://{weaponMount}/{weapon.PrefabPath}" );
+			loader.Tags.Add( "npc" );
+			context.Add( ResourceType.PrefabFile, preset.PrefabPath, loader );
+		}
+	}
+
+	private static string OutcastWeaponModel( JediWeaponDefinition weapon ) => weapon.Id == JediWeaponId.BlasterPistol
+		? "models/weapons2/imp_pistol/pistol_w.glm"
+		: $"models/weapons2/{weapon.Model}";
+
 	internal bool HasMd3Surfaces( string path ) =>
 		(fileSystem.SourceOf( path ) as ZipSource)?.ReadHeader( path, 108 ) is { Length: >= 108 } header && BitConverter.ToInt32( header, 84 ) > 0;
 
@@ -29,6 +54,11 @@ public sealed partial class JediAcademyMount
 			}
 		}
 		RegisterCharacterSkins( context );
+		if ( this is JediOutcastMount )
+		{
+			RegisterOutcastPrefabs( context );
+			return;
+		}
 		foreach ( var ammo in JediWeapons.All.Select( w => w.Ammo ).Where( a => a != "none" ).Distinct() )
 			context.Add( ResourceType.GameResource, "ammo/" + ammo + ".ammo", new JediAmmoLoader( ammo ) );
 		foreach ( var weapon in JediWeapons.All )

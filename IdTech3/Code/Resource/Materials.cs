@@ -173,7 +173,7 @@ public static class MaterialBuilder
 		material.Set( "g_vId3Params", new Vector4( hasFarBox, def?.CloudHeight ?? 128, outputMode, 1 ) );
 
 		for ( int i = 0; i < resolved.Count; i++ )
-			SetStage( material, i, resolved[i].Stage, resolved[i].Texture, sky, BakedLight( resolved[i].Stage, req.Mode ), game.Mount is jedi.JediAcademyMount );
+			SetStage( material, i, resolved[i].Stage, resolved[i].Texture, sky, BakedLight( resolved[i].Stage, req.Mode ), game.Mount is jedi.JediMount );
 
 		if ( req.Fog is { } fog && req.Mode != LightingMode.Model )
 		{

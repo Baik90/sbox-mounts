@@ -16,7 +16,7 @@ public static class GhoulCharacter
 		// Some exporters left the hierarchy's placeholder triangle enabled, but gave it no material.
 		return !(string.IsNullOrWhiteSpace( material ) && s.Vertices.Length == 3 && s.Indices.Length == 3);
 	} ).ToArray();
-	public static Model Build( JediAcademyMount mount, string source, string name, string skinPath = null, Md3CollisionMode? collisionMode = null )
+	public static Model Build( JediMount mount, string source, string name, string skinPath = null, Md3CollisionMode? collisionMode = null )
 	{
 		var glm = GlmMesh.Parse( mount.ReadFile( source ) );
 		var skeleton = mount.LoadSkeleton( glm );

@@ -9,7 +9,8 @@ public abstract partial class JediWeapon : BaseCombatWeapon
 		get;
 	}
 	public JediWeaponDefinition Definition => JediWeapons.Get( WeaponId );
-	protected virtual Model PickupModel => Model.Load( Definition.ModelPath );
+	[Property, Hide] public string ModelOverridePath { get; set; }
+	protected virtual Model PickupModel => Model.Load( ModelOverridePath ?? Definition.ModelPath );
 	private TimeUntil hostNextFire;
 	private TimeSince hostChargeAge;
 	private bool hostCharging, hostChargeSecondary;
@@ -50,6 +51,8 @@ public abstract partial class JediWeapon : BaseCombatWeapon
 	{
 		await base.OnLoad();
 		await Sandbox.Mounting.Directory.Mount( "jediacademy" );
+		if ( ModelOverridePath?.StartsWith( "mount://jk2/", StringComparison.Ordinal ) == true )
+			await Sandbox.Mounting.Directory.Mount( "jk2" );
 		if ( !IsValid )
 			return;
 		// Presentation and shared ammo must be resolved on clients too.

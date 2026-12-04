@@ -2,7 +2,7 @@ using IdTech3.Formats;
 
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
 	private Shader surfaceShader;
 	private Shader effectLineShader;

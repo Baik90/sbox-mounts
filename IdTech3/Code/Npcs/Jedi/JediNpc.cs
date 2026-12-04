@@ -85,6 +85,8 @@ public sealed partial class JediNpc : BaseCombatNpc
 	{
 		await base.OnLoad();
 		var mount = await Sandbox.Mounting.Directory.Mount( "jediacademy" ) as JediAcademyMount;
+		if ( ModelPath?.StartsWith( "mount://jk2/", StringComparison.Ordinal ) == true )
+			await Sandbox.Mounting.Directory.Mount( "jk2" );
 		if ( !IsValid )
 			return;
 		Profile ??= JediBotCatalog.Load( mount ).FirstOrDefault( p => p.Id == ProfileId );

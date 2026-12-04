@@ -40,7 +40,7 @@ public abstract partial class IdTech3Mount
 				case ".md3":
 				case ".mdc":
 				case ".mds":
-					if ( ext == ".md3" && game.Mount is jedi.JediAcademyMount academy && !academy.HasMd3Surfaces( path ) )
+					if ( ext == ".md3" && game.Mount is jedi.JediMount academy && !academy.HasMd3Surfaces( path ) )
 						break;
 
 					Add( context, registered, ResourceType.Model, full, new ModelLoader( game, path ) );
@@ -52,7 +52,7 @@ public abstract partial class IdTech3Mount
 				case ".ogg":
 					Add( context, registered, ResourceType.Sound, full, new SoundLoader( game, path, false ) );
 					// looping variant for looped speakers
-					if ( game.Mount is not jedi.JediAcademyMount )
+					if ( game.Mount is not jedi.JediMount )
 						Add( context, registered, ResourceType.Sound, full + ".loop", new SoundLoader( game, path, true ) { Flags = ResourceFlags.DeveloperOnly } );
 					break;
 

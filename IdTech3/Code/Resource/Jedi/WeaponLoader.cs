@@ -5,14 +5,23 @@ internal sealed class JediAmmoLoader( string name ) : ResourceLoader<JediAcademy
 	protected override object Load() => new BaseAmmoResource { Title = "Jedi Academy " + name, MaxReserve = JediWeapons.AmmoLimit( name ) };
 }
 
-internal sealed class JediWeaponLoader( JediWeaponDefinition definition, string title = null, JediSaberColor color = JediSaberColor.Blue, string hilt = "Kyle" ) : ResourceLoader<JediAcademyMount>
+internal sealed class JediWeaponLoader( JediWeaponDefinition definition, string title = null, JediSaberColor color = JediSaberColor.Blue, string hilt = "Kyle", string modelOverride = null ) : ResourceLoader<JediMount>
 {
 	private PrefabFile prefab;
-	protected override object Load()
+	protected override async Task<object> LoadAsync()
 	{
+		var academy = Host as JediAcademyMount ?? await Sandbox.Mounting.Directory.Mount( "jediacademy" ) as JediAcademyMount;
+		if ( academy?.IsMounted != true )
+			return null;
+
 		string name = title ?? definition.Title;
-		string modelPath = definition.Id == JediWeaponId.Saber
-			? "mount://jediacademy/" + JediSaberDefinition.Load( Host, hilt ).Model + ".vmdl" : definition.ModelPath;
+		string group = Host is JediOutcastMount ? "Jedi Outcast" : "Jedi Academy";
+		string modelPath = modelOverride != null ? $"mount://{Host.Ident}/{modelOverride}.vmdl"
+			: definition.Id == JediWeaponId.Saber ? $"mount://{academy.Ident}/{JediSaberDefinition.Load( academy, hilt ).Model}.vmdl"
+			: definition.ModelPath;
+		var model = Model.Load( modelPath );
+		if ( model == null || model.IsError )
+			return null;
 		string category = definition.Id switch
 		{
 			JediWeaponId.Saber => "Lightsabers",
@@ -21,7 +30,7 @@ internal sealed class JediWeaponLoader( JediWeaponDefinition definition, string 
 			_ => "Blasters"
 		};
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", name )
-			.WithMetadata( "Group", "Jedi Academy" ).WithMetadata( "Category", "Weapon/Jedi Academy/" + category )
+			.WithMetadata( "Group", group ).WithMetadata( "Category", $"Weapon/{group}/{category}" )
 			.WithMetadata( "PreviewModel", modelPath );
 		using ( builder.Scope() )
 		{
@@ -30,9 +39,10 @@ internal sealed class JediWeaponLoader( JediWeaponDefinition definition, string 
 			root.NetworkMode = NetworkMode.Object;
 			root.Tags.Add( "removable", "weapon" );
 			var renderer = root.AddComponent<SkinnedModelRenderer>();
-			renderer.Model = Model.Load( modelPath );
+			renderer.Model = model;
 			renderer.UseAnimGraph = false;
 			var weapon = CreateWeapon( root, definition.Id );
+			weapon.ModelOverridePath = modelOverride != null ? modelPath : null;
 			weapon.Configure();
 			weapon.DisplayName = name;
 			if ( weapon is JediSaberWeapon saber )

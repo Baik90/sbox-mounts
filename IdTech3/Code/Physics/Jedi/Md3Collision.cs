@@ -80,7 +80,7 @@ public static class Md3Collision
 		return AddGeometry( builder, Prepare( surfaces, isSolid ), mode );
 	}
 
-	internal static void Add( ModelBuilder builder, Formats.ModelData model, JediAcademyMount mount )
+	internal static void Add( ModelBuilder builder, Formats.ModelData model, JediMount mount )
 	{
 		var surfaces = model.Surfaces.Select( surface =>
 		{

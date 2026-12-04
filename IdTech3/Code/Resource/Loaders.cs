@@ -45,7 +45,7 @@ sealed class SoundLoader( GameData game, string path, bool loop ) : ResourceLoad
 	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
 	{
 		type = ResourceType.Sound;
-		return !loop && name == "loop.vsnd" && game.Mount is jedi.JediAcademyMount
+		return !loop && name == "loop.vsnd" && game.Mount is jedi.JediMount
 			? new SoundLoader( game, path, true ) { Flags = ResourceFlags.DeveloperOnly }
 			: null;
 	}
@@ -65,7 +65,7 @@ static class SoundUtil
 		switch ( PathUtil.Extension( path ) )
 		{
 			case ".mp3":
-				return SoundFile.FromMp3( name, game.Mount is jedi.JediAcademyMount ? jedi.JediAudio.Mp3Payload( data ) : data.AsSpan(), options );
+				return SoundFile.FromMp3( name, game.Mount is jedi.JediMount ? jedi.JediAudio.Mp3Payload( data ) : data.AsSpan(), options );
 			case ".ogg": return SoundFile.FromOgg( name, data, new SoundFile.LoadOptions { Loop = loop } );
 		}
 

@@ -1,6 +1,6 @@
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
 	private readonly Dictionary<string, Sprite> nativeSprites = new( StringComparer.OrdinalIgnoreCase );
 	private readonly Dictionary<string, Material> nativeLineMaterials = new( StringComparer.OrdinalIgnoreCase );

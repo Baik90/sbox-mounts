@@ -216,7 +216,7 @@ public sealed class JediMapAudio : Component
 		if ( string.IsNullOrEmpty( path ) || Application.IsDedicatedServer )
 			return null;
 		string resource = path.StartsWith( "mount://", StringComparison.Ordinal )
-			? (looping ? path[..^5] + ".loop.vsnd" : path)
+			? (looping ? path + "/loop.vsnd" : path)
 			: "mount://jediacademy/" + path + ".vsnd" + (looping ? "/loop.vsnd" : "");
 		var file = SoundFile.Load( resource );
 		if ( file == null || file.IsError || !file.IsValidForPlayback )

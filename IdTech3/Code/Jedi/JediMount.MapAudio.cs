@@ -2,7 +2,7 @@ using System.Text;
 
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
 	private Dictionary<string, JediSoundSet> mapSoundSets;
 	public IReadOnlyDictionary<string, JediSoundSet> MapSoundSets
@@ -13,6 +13,9 @@ public sealed partial class JediAcademyMount
 				return mapSoundSets ??= JediSoundSets.Parse( Encoding.UTF8.GetString( ReadFile( "sound/sound.txt" ) ?? Array.Empty<byte>() ) );
 		}
 	}
+	internal string ResolveMountedMapSound( string name ) => ResolveMapSound( name ) is { } path
+		? $"mount://{Ident}/{path}.vsnd" : null;
+
 	public string ResolveMapSound( string name )
 	{
 		lock ( gate )

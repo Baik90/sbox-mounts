@@ -2,7 +2,7 @@ using System.Text;
 
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
 	public string[] EffectPaths => FilePaths.Where( p => p.EndsWith( ".efx", StringComparison.Ordinal ) ).OrderBy( p => p, StringComparer.Ordinal ).ToArray();
 	private readonly Dictionary<string, JediEffectDefinition> effects = new( StringComparer.OrdinalIgnoreCase );

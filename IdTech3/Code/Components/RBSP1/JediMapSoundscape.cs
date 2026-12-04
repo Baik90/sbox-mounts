@@ -22,8 +22,8 @@ public sealed class JediMapSoundscape : Component
 		applied = CurrentSet;
 		var mount = Sandbox.Mounting.Directory.Get( MountIdent );
 		string name = CurrentSet ?? "";
-		if ( mount is JediAcademyMount academy && academy.MapSoundSets.TryGetValue( name, out var set ) )
-			ApplySet( Ambience, set, academy.ResolveMapSound );
+		if ( mount is JediMount academy && academy.MapSoundSets.TryGetValue( name, out var set ) )
+			ApplySet( Ambience, set, academy.ResolveMountedMapSound );
 		else
 		{
 			Ambience.ChangeAmbientLoop( null );

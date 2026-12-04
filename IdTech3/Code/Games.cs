@@ -54,18 +54,4 @@ public sealed class CallOfDutyMount : IdTech3Mount
 	};
 	public override GameProfile Profile => _profile;
 }
-
-public sealed class JediOutcastMount : IdTech3Mount
-{
-	public override string Ident => "jk2";
-	public override string Title => "Jedi Knight II: Jedi Outcast";
-	protected override long AppId => 6030;
-	protected override string BaseDirectory => "GameData/base";
-
-	readonly GameProfile _profile = new ()
-	{
-		LightShift = 1
-	};
-	public override GameProfile Profile => _profile;
-}
 */

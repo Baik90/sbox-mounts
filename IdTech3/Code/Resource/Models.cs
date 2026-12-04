@@ -170,7 +170,7 @@ sealed class ModelLoader( GameData game, string path ) : ResourceLoader<IdTech3M
 		if ( data is null ) return null;
 		var skins = ModelSkins.Find( game, path );
 		Action<ModelBuilder> buildCollision = null;
-		if ( game.Mount is jedi.JediAcademyMount academy && PathUtil.Extension( path ) == ".md3" )
+		if ( game.Mount is jedi.JediMount academy && PathUtil.Extension( path ) == ".md3" )
 			buildCollision = builder => jedi.Md3Collision.Add( builder, data, academy );
 
 		return ModelBuild.Build( Path, data, s => ModelSkins.Material( game, s, skins.Default ), skins.Groups( game ), buildCollision: buildCollision );

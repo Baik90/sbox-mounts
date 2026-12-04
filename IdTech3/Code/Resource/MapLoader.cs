@@ -19,18 +19,18 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 	int _pageSize;
 	readonly Dictionary<string, Model> _sceneModels = new( StringComparer.OrdinalIgnoreCase );
 
-	protected override Texture GetThumbnail() => _game.Mount is jedi.JediAcademyMount academy && _path.StartsWith( "maps/" )
+	protected override Texture GetThumbnail() => _game.Mount is jedi.JediMount academy && _path.StartsWith( "maps/" )
 		? jedi.JediSceneThumbnails.Load( academy, "levelshots/" + _path[5..^4] )
 		: base.GetThumbnail();
 
-	string SceneModelName( string name ) => _game.Mount is jedi.JediAcademyMount
+	string SceneModelName( string name ) => _game.Mount is jedi.JediMount
 		? $"{Path}/bsp{name[WorldModelName.Length..].Replace( '*', '_' )}.vmdl"
 		: name;
 
 	Model FinishSceneModel( ModelBuilder builder, string name )
 	{
 		var model = builder.Create();
-		if ( _game.Mount is jedi.JediAcademyMount && model is not null )
+		if ( _game.Mount is jedi.JediMount && model is not null )
 			_sceneModels[PathUtil.FileName( SceneModelName( name ) )] = model;
 		return model;
 	}
@@ -113,7 +113,7 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		SetupSkyAndLighting( world );
 		if ( _globalFog is not null ) BuildGlobalFog( world );
 		if ( portal is not null ) BuildSkyPortal( world, portal );
-		if ( _game.Mount is jedi.JediAcademyMount )
+		if ( _game.Mount is jedi.JediMount )
 			jedi.JediMapNavigation.Import( world, _path, _game.Read );
 		SetupJediAmbience( world );
 		SpawnEntities();

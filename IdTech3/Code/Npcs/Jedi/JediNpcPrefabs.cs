@@ -5,10 +5,10 @@ namespace IdTech3.jedi;
 /// <summary>Builds native NPC prefabs without a game-specific spawning interface.</summary>
 public static class JediNpcPrefabs
 {
-	public static PrefabFile BuildPrefab( JediNpcTemplate template, JediBotProfile profile, string path, bool fixedLoadout = false )
+	public static PrefabFile BuildPrefab( JediNpcTemplate template, JediBotProfile profile, string path, bool fixedLoadout = false, string weaponPath = null, string group = "Jedi Academy" )
 	{
 		var builder = new PrefabBuilder().WithName( path ).WithMetadata( "Title", template.Name )
-			.WithMetadata( "Group", "Jedi Academy" ).WithMetadata( "Category", "Npc/Humanoid/Jedi Academy" )
+			.WithMetadata( "Group", group ).WithMetadata( "Category", $"Npc/Humanoid/{group}" )
 			.WithMetadata( "PreviewModel", profile.ModelPath );
 		using ( builder.Scope() )
 		{
@@ -38,7 +38,7 @@ public static class JediNpcPrefabs
 			npc.Configure( template, profile );
 			if ( fixedLoadout )
 			{
-				npc.FixedWeaponPath = "mount://jediacademy/" + JediWeapons.Get( template.Weapon ).PrefabPath;
+				npc.FixedWeaponPath = weaponPath ?? "mount://jediacademy/" + JediWeapons.Get( template.Weapon ).PrefabPath;
 				npc.WeaponChoices = [];
 			}
 			root.AddComponent<JediNpcAnimator>().Npc = npc;

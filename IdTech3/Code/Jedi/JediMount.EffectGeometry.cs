@@ -1,6 +1,6 @@
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
 	private Model effectQuad;
 	private readonly Dictionary<string, Material> effectMaterials = new( StringComparer.OrdinalIgnoreCase );

@@ -448,7 +448,7 @@ sealed partial class MapLoader
 				relay.Target = e.Target;
 				relay.Wait = cls == "trigger_once" ? 0 : e.Float( "wait", 0.5f );
 				relay.Once = cls == "trigger_once";
-				if ( jediSoundscape.IsValid() && _game.Mount is jedi.JediAcademyMount academy &&
+				if ( jediSoundscape.IsValid() && _game.Mount is jedi.JediMount academy &&
 					e.Get( "soundSet" ) is { Length: > 0 } set && academy.MapSoundSets.ContainsKey( set ) )
 				{
 					relay.JediSoundscape = jediSoundscape;
@@ -488,7 +488,7 @@ sealed partial class MapLoader
 		box.IsTrigger = true;
 		trigger.Tags.Add( "trigger" );
 		trigger.AddComponent<MoverTrigger>().Mover = mover;
-		mover.AllowAcademyNpcTouch = _game.Mount is jedi.JediAcademyMount && mover.Kind is MoverKind.Door or MoverKind.RotatingDoor;
+		mover.AllowAcademyNpcTouch = _game.Mount is jedi.JediMount && mover.Kind is MoverKind.Door or MoverKind.RotatingDoor;
 	}
 
 	void AddDoor( GameObject go, Entity e, MoverKind kind, Vector3 size, Vector3 localMins, Vector3 localMaxs )
@@ -593,7 +593,7 @@ sealed partial class MapLoader
 	{
 		var plat = go.AddComponent<Mover>();
 		plat.Kind = MoverKind.Plat;
-		plat.CarryAcademyNpcs = _game.Mount is jedi.JediAcademyMount;
+		plat.CarryAcademyNpcs = _game.Mount is jedi.JediMount;
 		plat.Speed = e.Float( "speed", 200 );
 		float lip = e.Float( "lip", 8 );
 		float height = e.Has( "height" ) ? e.Float( "height" ) : size.z - lip;

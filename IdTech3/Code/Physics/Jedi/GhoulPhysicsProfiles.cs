@@ -16,7 +16,7 @@ public static class GhoulPhysicsProfiles
 	};
 	public static string ModelName( string source )
 	{
-		var path = JediAcademyMount.Normalize( source );
+		var path = JediMount.Normalize( source );
 		if ( path?.StartsWith( "models/players/" ) != true )
 			return null;
 		return path["models/players/".Length..].Split( '/' )[0];

@@ -40,7 +40,7 @@ public sealed class GameData
 	internal string RegistrationPath( string relative ) => RegistrationPath( Dir, relative );
 
 	string RegistrationPath( string dir, string relative ) =>
-		Mount is jedi.JediAcademyMount ? relative : $"{dir}/{relative}";
+		Mount is jedi.JediMount ? relative : $"{dir}/{relative}";
 
 	string ResourcePath( string dir, string relative, string extension ) =>
 		$"mount://{Mount.Ident}/{RegistrationPath( dir, relative )}{extension}";
@@ -51,7 +51,7 @@ public sealed class GameData
 	/// </summary>
 	public string FileResourcePath( string path, string extension, string suffix = "" ) => ResourcePath( OwnerDir( path ), path + suffix, extension );
 
-	internal string SoundResourcePath( string path, bool loop ) => loop && Mount is jedi.JediAcademyMount
+	internal string SoundResourcePath( string path, bool loop ) => loop && Mount is jedi.JediMount
 		? FileResourcePath( path, ".vsnd/loop.vsnd" )
 		: FileResourcePath( path, ".vsnd", loop ? ".loop" : "" );
 
@@ -72,7 +72,7 @@ public sealed class GameData
 		{
 			lock ( _shaderLock )
 			{
-				return _shaders ??= ShaderLibrary.Load( Fs, Profile.ShaderDirectory, academy: Mount is jedi.JediAcademyMount );
+				return _shaders ??= ShaderLibrary.Load( Fs, Profile.ShaderDirectory, academy: Mount is jedi.JediMount );
 			}
 		}
 	}

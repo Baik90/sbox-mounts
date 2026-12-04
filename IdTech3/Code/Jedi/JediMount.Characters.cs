@@ -3,7 +3,7 @@ using System.Text;
 
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
 	private readonly Dictionary<string, GlaSkeleton> skeletons = new( StringComparer.OrdinalIgnoreCase );
 	public string[] GlmPaths

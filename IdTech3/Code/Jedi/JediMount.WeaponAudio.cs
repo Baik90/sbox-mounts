@@ -1,6 +1,6 @@
 namespace IdTech3.jedi;
 
-public sealed partial class JediAcademyMount
+public abstract partial class JediMount
 {
 	private readonly Dictionary<string, SoundFile> weaponLoops = new( StringComparer.OrdinalIgnoreCase );
 
@@ -16,7 +16,7 @@ public sealed partial class JediAcademyMount
 			if ( path == null )
 				return null;
 			if ( !loop )
-				return SoundFile.Load( "mount://jediacademy/" + path + ".vsnd" );
+				return SoundFile.Load( $"mount://{Ident}/{path}.vsnd" );
 			if ( weaponLoops.TryGetValue( path, out var cached ) )
 				return cached;
 			var bytes = ReadFile( path );
