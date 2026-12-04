@@ -1,26 +1,20 @@
-HEADER
-{
-	Description = "Jedi Academy script base stage";
-}
-FEATURES
-{
-	#include "common/features.hlsl"
-	Feature( F_TRANSLUCENT, 0..1, "Rendering" );
-	Feature( F_ALPHA_TEST, 0..1, "Rendering" );
-	Feature( F_JKA_BLEND, 0..5( 0="Opaque", 1="Alpha", 2="Additive", 3="Alpha Additive", 4="Multiply", 5="Double Multiply" ), "Jedi Academy" );
-	Feature( F_JKA_CULL, 0..2( 0="Default", 1="Two Sided", 2="Inverse" ), "Jedi Academy" );
-	Feature( F_JKA_DEPTH_WRITE, 0..1, "Jedi Academy" );
-}
-MODES
-{
-	Forward();
-	Depth( S_MODE_DEPTH );
-}
-COMMON
-{
-	#define BLEND_MODE_ALREADY_SET 1
-	#include "common/shared.hlsl"
-}
+// jediacademy_stage: a standalone module, the whole shader for Borealis.Vulkan (docs/reference/borealis-standalone-modules.md).
+// HEADER: Description = "Jedi Academy script base stage";
+
+#include "sbox/pass.slangh"
+
+Mode( Forward );
+Mode( Depth, S_MODE_DEPTH );
+#include "common/features.hlsl"
+Feature( F_TRANSLUCENT, 0..1, "Rendering" );
+Feature( F_ALPHA_TEST, 0..1, "Rendering" );
+Feature( F_JKA_BLEND, 0..5( 0="Opaque", 1="Alpha", 2="Additive", 3="Alpha Additive", 4="Multiply", 5="Double Multiply" ), "Jedi Academy" );
+Feature( F_JKA_CULL, 0..2( 0="Default", 1="Two Sided", 2="Inverse" ), "Jedi Academy" );
+Feature( F_JKA_DEPTH_WRITE, 0..1, "Jedi Academy" );
+
+#define BLEND_MODE_ALREADY_SET 1
+#include "common/shared.hlsl"
+
 struct VertexInput
 {
 	#include "common/vertexinput.hlsl"
@@ -31,13 +25,13 @@ struct PixelInput
 	#include "common/pixelinput.hlsl"
 
 };
-VS
-{
-	#include "common/vertex.hlsl"
-	PixelInput MainVs( VertexInput i ) { return FinalizeVertex( ProcessVertex( i ) ); }
-}
-PS
-{
+#if ( PROGRAM == VFX_PROGRAM_VS )
+#include "common/vertex.hlsl"
+[shader( "vertex" )] PixelInput MainVs( VertexInput i ) { return FinalizeVertex( ProcessVertex( i ) ); }
+
+#endif // VS
+
+#if ( PROGRAM == VFX_PROGRAM_PS )
 	#include "common/pixel.hlsl"
 	StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 	StaticCombo( S_ALPHA_TEST, F_ALPHA_TEST, Sys( ALL ) );
@@ -101,7 +95,7 @@ PS
 		return uv;
 	}
 
-	float4 MainPs( PixelInput i ) : SV_Target0
+	[shader( "pixel" )] float4 MainPs( PixelInput i ) : SV_Target0
 	{
 		float2 uv = i.vTextureCoords.xy;
 		uv = TcMod( uv, g_nJkaTc0, g_vJkaTc0, g_vJkaExtra0 );
@@ -132,4 +126,6 @@ PS
 		#endif
 		return result;
 	}
-}
+
+#endif // PS
+

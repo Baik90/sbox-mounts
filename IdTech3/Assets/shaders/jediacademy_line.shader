@@ -1,19 +1,15 @@
-HEADER
-{ Description = "Jedi Academy emissive camera-facing line"; }
-FEATURES
-{
+// jediacademy_line: a standalone module, the whole shader for Borealis.Vulkan (docs/reference/borealis-standalone-modules.md).
+// HEADER: Description = "Jedi Academy emissive camera-facing line";
+
+#include "sbox/pass.slangh"
+
+Mode( Forward );
+Mode( Depth, S_MODE_DEPTH );
 #include "common/features.hlsl"
-}
-MODES
-{
-Forward();
-Depth( S_MODE_DEPTH );
-}
-COMMON
-{
+
 #define BLEND_MODE_ALREADY_SET 1
 #include "common/shared.hlsl"
-}
+
 struct VertexInput
 {
     float3 WorldPosition : POSITION < Semantic( None ); >;
@@ -25,9 +21,8 @@ struct VertexInput
 struct PixelInput {
 #include "common/pixelinput.hlsl"
 };
-VS
-{
-    PixelInput MainVs( const VertexInput v )
+#if ( PROGRAM == VFX_PROGRAM_VS )
+    [shader( "vertex" )] PixelInput MainVs( const VertexInput v )
     {
         PixelInput i = (PixelInput)0;
         // SceneLineObject's camera-facing compute pass already emitted WORLD vertices.
@@ -38,9 +33,10 @@ VS
         i.vTangentUWs=v.Tangent;i.vTangentVWs=normalize(cross(v.Normal,v.Tangent));
         return i;
     }
-}
-PS
-{
+
+#endif // VS
+
+#if ( PROGRAM == VFX_PROGRAM_PS )
     #include "common/pixel.hlsl"
     DynamicCombo( D_OPAQUE, 0..1, Sys( ALL ) );
     DynamicCombo( D_BLEND, 0..1, Sys( ALL ) );
@@ -55,11 +51,13 @@ PS
     RenderState(BlendEnable,true);
     RenderState(SrcBlend,SRC_ALPHA);
     RenderState(DstBlend,D_BLEND ? ONE : INV_SRC_ALPHA);
-    float4 MainPs(PixelInput i) : SV_Target0
+    [shader( "pixel" )] float4 MainPs(PixelInput i) : SV_Target0
     {
         float4 col=g_tColor.Sample(Bindless::GetSampler(SamplerIndex),i.vTextureCoords.xy);
         col*=float4(SrgbGammaToLinear(i.vVertexColor.rgb),i.vVertexColor.a);
         col.rgb*=g_flJkaGlow;
         return col;
     }
-}
+
+#endif // PS
+
