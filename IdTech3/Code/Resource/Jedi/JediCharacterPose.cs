@@ -4,7 +4,7 @@ namespace IdTech3.jedi;
 public sealed class JediCharacterPose : IDisposable
 {
 	private SceneWorld samplingWorld;
-	private SceneModel torso;
+	private SceneModel torso, lowerBody;
 	private Model cachedModel;
 	private BoneCollection.Bone[] upper;
 	private readonly Dictionary<int, Transform> combined = new();
@@ -86,6 +86,7 @@ public sealed class JediCharacterPose : IDisposable
 			cachedModel = model;
 			samplingWorld = new SceneWorld();
 			torso = new SceneModel( samplingWorld, model, global::Transform.Zero ) { UseAnimGraph = false };
+			lowerBody = new SceneModel( samplingWorld, model, global::Transform.Zero ) { UseAnimGraph = false };
 			bool IsUpper( BoneCollection.Bone bone ) => bone != null && (bone.IsNamed( "lower_lumbar" ) || IsUpper( bone.Parent ));
 			upper = model.Bones.AllBones.Where( IsUpper ).OrderBy( b => b.Index ).ToArray();
 		}
@@ -104,6 +105,12 @@ public sealed class JediCharacterPose : IDisposable
 		renderer.Sequence.Looping = !legs.Contains( "jump" ) && !legs.Contains( "land" ) && !legs.StartsWith( "both_a" ) && !legs.StartsWith( "both_s1_" ) && !legs.StartsWith( "both_s2_" ) && !legs.StartsWith( "both_s3_" ) && !legs.StartsWith( "both_r1_" ) && !legs.StartsWith( "both_r2_" ) && !legs.StartsWith( "both_r3_" );
 		renderer.Sequence.PlaybackRate = playback;
 		sceneModel.ClearBoneOverrides();
+		// The live renderer can still expose its bind pose after a model swap.
+		lowerBody.CurrentSequence.Name = legs;
+		lowerBody.CurrentSequence.Time = renderer.Sequence.Time;
+		lowerBody.Update( 0 );
+		foreach ( var bone in model.Bones.AllBones )
+			sceneModel.SetBoneOverride( bone.Index, lowerBody.GetBoneWorldTransform( bone.Index ) );
 		sceneModel.Update( 0 );
 		if ( mirrorLegs )
 		{
@@ -192,6 +199,7 @@ public sealed class JediCharacterPose : IDisposable
 		samplingWorld?.Delete();
 		samplingWorld = null;
 		torso = null;
+		lowerBody = null;
 		cachedModel = null;
 		upper = null;
 		combined.Clear();

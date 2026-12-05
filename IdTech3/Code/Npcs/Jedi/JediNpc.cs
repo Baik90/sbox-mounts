@@ -141,6 +141,9 @@ public sealed partial class JediNpc : BaseCombatNpc
 		lastPosition = WorldPosition;
 		BotVelocity = Vector3.Zero;
 	}
+	internal bool IsKnockedDown => Renderer.IsValid() &&
+		Renderer.GetComponent<ModelPhysics>() is { Enabled: true } physics && physics.Renderer == Renderer;
+
 	protected override void Think() => SimulateCombat( Time.Delta );
 
 	public void SimulateCombat( float dt )
@@ -148,7 +151,7 @@ public sealed partial class JediNpc : BaseCombatNpc
 		if ( !Networking.IsHost || Health <= 0 || Profile == null || !NpcConVars.Enabled || dt <= 0 || !float.IsFinite( dt ) )
 			return;
 		// The native carry/airborne controller owns position and rotation until we land.
-		if ( PhysicsCarrier.IsValid() || IsAirborne )
+		if ( PhysicsCarrier.IsValid() || IsAirborne || IsKnockedDown )
 		{
 			BotVelocity = Vector3.Zero;
 			lastPosition = WorldPosition;
@@ -159,7 +162,7 @@ public sealed partial class JediNpc : BaseCombatNpc
 		clock += dt;
 		BotVelocity = (WorldPosition - lastPosition) / dt;
 		lastPosition = WorldPosition;
-		if ( !ValidEnemy( enemy ) )
+		if ( !ValidEnemy( enemy ) || IsSquadmate( enemy ) )
 			enemy = null;
 		if ( clock >= nextScan )
 		{
@@ -251,7 +254,7 @@ public sealed partial class JediNpc : BaseCombatNpc
 		// Original CheckForFriendInLOF uses a 6-unit box over 2048 units, including teammates.
 		var line = Scene.Trace.Box( new BBox( new Vector3( -3 ), new Vector3( 3 ) ), ray.Position, ray.Position + ray.Forward * 2048 ).UseHitboxes().IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "jedi_projectile", "viewmodel" ).Run();
 		var hitActor = line.GameObject?.GetComponentInParent<BaseNpc>()?.GameObject ?? line.GameObject?.GetComponentInParent<PlayerController>()?.GameObject;
-		if ( hitActor.IsValid() && hitActor != enemy && GetDisposition( hitActor ) != Disposition.Hostile )
+		if ( ShouldAvoidShooting( hitActor ) )
 			return;
 		float chargedSeconds = charging ? Math.Clamp( clock - chargeUntil + chargeDuration, 0, 3 ) : 0;
 		if ( weapon.TryFire( ray, secondary, chargedSeconds ) )
@@ -261,6 +264,18 @@ public sealed partial class JediNpc : BaseCombatNpc
 			chargeUntil = 0;
 		}
 	}
+	internal bool ShouldAvoidShooting( GameObject actor )
+	{
+		if ( !actor.IsValid() || actor == GameObject || TargetHealth( actor ) <= 0 )
+			return false;
+		if ( IsSquadmate( actor ) )
+			return true;
+		return actor != enemy && GetDisposition( actor ) != Disposition.Hostile;
+	}
+
+	private bool IsSquadmate( GameObject actor ) =>
+		actor.IsValid() && actor.GetComponent<JediNpc>() is { } bot && bot.Allegiance == Allegiance;
+
 	private static Vector3 JediAimPoint( GameObject target ) => target.GetComponent<PlayerController>()?.EyePosition ?? target.GetComponent<BaseNpc>()?.EyePosition ?? target.WorldPosition;
 	private static float TargetHealth( GameObject target ) => target.GetComponents<IDamageable>().FirstOrDefault( d => d.MaxHealth > 0 )?.Health ?? 100;
 	private bool ValidEnemy( GameObject target )
@@ -279,7 +294,7 @@ public sealed partial class JediNpc : BaseCombatNpc
 		float best = enemy.IsValid() ? EyePosition.Distance( JediAimPoint( enemy ) ) - 128 : 8192;
 		foreach ( var target in Scene.GetAllComponents<Component.IDamageable>().OfType<Component>().Select( c => c.GameObject ).Distinct() )
 		{
-			if ( !ValidEnemy( target ) || (target != aggressor && (Allegiance == JediNpcDisposition.Neutral || GetDisposition( target ) != Disposition.Hostile)) )
+			if ( !ValidEnemy( target ) || IsSquadmate( target ) || (target != aggressor && (Allegiance == JediNpcDisposition.Neutral || GetDisposition( target ) != Disposition.Hostile)) )
 				continue;
 			var point = JediAimPoint( target );
 			float distance = EyePosition.Distance( point );
@@ -313,7 +328,7 @@ public sealed partial class JediNpc : BaseCombatNpc
 	{
 		base.OnDamaged( e );
 		var attacker = e.DamageInfo.Attacker;
-		if ( ValidEnemy( attacker ) && (Allegiance == JediNpcDisposition.Neutral || GetDisposition( attacker ) == Disposition.Hostile) )
+		if ( ValidEnemy( attacker ) && !IsSquadmate( attacker ) && (Allegiance == JediNpcDisposition.Neutral || GetDisposition( attacker ) == Disposition.Hostile) )
 		{
 			aggressor = attacker;
 			if ( !ValidEnemy( enemy ) )

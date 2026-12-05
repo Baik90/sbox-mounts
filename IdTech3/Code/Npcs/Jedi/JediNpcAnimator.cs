@@ -23,7 +23,7 @@ public sealed class JediNpcAnimator : Component
 			return;
 		// Native knockdown binds temporary ModelPhysics to this renderer.
 		// Leave physics bones alone while it is down and discard the pre-knockdown blend.
-		if ( renderer.GetComponent<ModelPhysics>() is { Enabled: true } physics && physics.Renderer == renderer )
+		if ( Npc.IsKnockedDown )
 		{
 			if ( !ragdollOwnsPose )
 			{
@@ -31,6 +31,7 @@ public sealed class JediNpcAnimator : Component
 				renderer.SceneModel?.ClearBoneOverrides();
 				pose.Dispose();
 			}
+			UpdateHeldWeapon( renderer, model, usePhysicsPose: true );
 			return;
 		}
 		if ( ragdollOwnsPose )
@@ -64,6 +65,13 @@ public sealed class JediNpcAnimator : Component
 		if ( !pose.Apply( renderer, legs, locomotion.Playback, torso, time, Npc.AimPitch, blendSeconds: blend, mirrorLegs: locomotion.MirrorLegs, followLegsTime: followLegsTime )
 			&& (Npc.Weapon is not JediSaberWeapon || !pose.Apply( renderer, legs, locomotion.Playback, "both_stand2", 0, Npc.AimPitch, blendSeconds: blend, mirrorLegs: locomotion.MirrorLegs )) )
 			return;
+		UpdateHeldWeapon( renderer, model, usePhysicsPose: false );
+	}
+
+	private void UpdateHeldWeapon( SkinnedModelRenderer renderer, Model model, bool usePhysicsPose )
+	{
+		if ( renderer.SceneModel == null )
+			return;
 		string mountId = Npc.ModelPath?.StartsWith( "mount://jk2/", StringComparison.Ordinal ) == true ? "jk2" : "jediacademy";
 		mountTask ??= GetMount( mountId );
 		if ( mountTask.IsCompletedSuccessfully && boltModel != model )
@@ -74,7 +82,9 @@ public sealed class JediNpcAnimator : Component
 		if ( Npc.Weapon is JediWeapon weapon && weapon.WorldModel.IsValid() && weaponBolt != null )
 		{
 			weapon.WorldModel.SetParent( Npc.GameObject, true );
-			var hand = renderer.WorldTransform.ToWorld( weaponBolt.Evaluate( index => pose.BonePose( renderer, index ) ) );
+			var hand = renderer.WorldTransform.ToWorld( weaponBolt.Evaluate( index => usePhysicsPose
+				? renderer.WorldTransform.ToLocal( renderer.SceneModel.GetBoneWorldTransform( index ) )
+				: pose.BonePose( renderer, index ) ) );
 			if ( weapon is JediSaberWeapon heldSaber )
 				heldSaber.SetNpcSaberHand( hand );
 			else

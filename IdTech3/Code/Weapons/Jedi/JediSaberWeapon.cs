@@ -207,6 +207,13 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		UpdatePlayerMode();
 		if ( Networking.IsHost )
 		{
+			if ( Holder is JediNpc { IsKnockedDown: true } )
+			{
+				Ignited = false;
+				SaberInFlight = false;
+				hadBlade = false;
+				return;
+			}
 			UpdateForceHost();
 			SimulateSaberThrow( Time.Delta );
 			SimulateBlade( Time.Delta );

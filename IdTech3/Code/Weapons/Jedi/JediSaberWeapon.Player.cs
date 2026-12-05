@@ -133,7 +133,12 @@ public sealed partial class JediSaberWeapon
 			legsYaw += (movement.LegYaw - legsYaw) * (1 - MathF.Exp( -dt * 15 ));
 		playerRenderer.WorldRotation = viewRotation * Rotation.FromYaw( legsYaw );
 		string legs = !player.IsOnGround && ForceJumping ? "both_forcejump1" : movement.Sequence;
-		bool fullBody = SwingBusy && velocity.WithZ( 0 ).Length < 8 && player.IsOnGround && !player.IsDucking;
+		bool standing = player.IsOnGround && !player.IsDucking &&
+			velocity.WithZ( 0 ).Length < 8 && intent.WithZ( 0 ).Length < 8;
+		bool ignitionPose = standing && BladeTransitioning && !ShowingGuard && !SaberInFlight && ForcePushPose <= 0;
+		bool fullBody = ignitionPose || (SwingBusy && velocity.WithZ( 0 ).Length < 8 && player.IsOnGround && !player.IsDucking);
+		if ( standing && Ignited && !fullBody )
+			legs = "both_stand2idle1";
 		if ( fullBody )
 		{
 			legs = PoseSequence;

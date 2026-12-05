@@ -144,16 +144,30 @@ public sealed partial class JediNpc
 		}
 		if ( FollowOriginalRoute( navigation, goal, 250, dt ) )
 			return;
-		if ( TryNavigate( navigation, goal, stop, 250, visible ? enemy : null ) )
-			return;
-		navigation.Stop();
-		var direction = (goal - WorldPosition).WithZ( 0 ).Normal;
-		if ( (goal - WorldPosition).WithZ( 0 ).Length <= stop )
+		var chaseOffset = (goal - WorldPosition).WithZ( 0 );
+		float remaining = chaseOffset.Length - stop;
+		if ( remaining <= 0 )
 		{
 			StopCombatMovement( navigation );
 			return;
 		}
-		float step = Math.Min( 250 * dt, (goal - WorldPosition).WithZ( 0 ).Length );
+
+		var direction = chaseOffset.Normal;
+		float step = Math.Min( 250 * dt, remaining );
+		// In open combat, keep the same grounded controller used for strafing.
+		// Ask the navmesh for a detour only when the direct approach is blocked.
+		if ( !OriginalNavigation().IsValid() && visible &&
+			TryProbeGroundPath( WorldPosition, direction, Math.Min( 48, remaining ), out _ ) &&
+			TryGroundMove( direction, step, out var direct ) )
+		{
+			navigation.Stop();
+			navAttempted = false;
+			ApplyGroundMove( navigation, direct, direction * (step / dt) );
+			return;
+		}
+		if ( TryNavigate( navigation, goal, stop, 250, visible ? enemy : null ) )
+			return;
+		navigation.Stop();
 		if ( !TryGroundMove( direction, step, out var next ) )
 		{
 			if ( WaitForDoor( navigation, direction ) ) return;
@@ -188,7 +202,7 @@ public sealed partial class JediNpc
 		// Only resolve shallow floor penetration, never escape a wall or teleport out of a deep overlap.
 		var floor = MovementTrace( Scene.Trace.Ray( WorldPosition + Vector3.Up * 8, WorldPosition - Vector3.Up ) ).Run();
 		float rise = floor.EndPosition.z - WorldPosition.z;
-		if ( !floor.Hit || floor.StartedSolid || floor.Normal.z < .7f || rise < 0 || rise > 4 )
+		if ( !floor.Hit || floor.StartedSolid || floor.Normal.z < .7f || IsActorSupport( floor.GameObject ) || rise < 0 || rise > 4 )
 			return;
 		var corrected = WorldPosition.WithZ( floor.EndPosition.z + .5f );
 		var fit = MovementTrace( Scene.Trace.Box( Hull, corrected, corrected ) ).Run();
@@ -221,24 +235,29 @@ public sealed partial class JediNpc
 		var sweep = MovementTrace( Scene.Trace.Box( Hull, start, next + Vector3.Up ) ).Run();
 		if ( sweep.StartedSolid )
 			return false;
+		var landingStart = sweep.EndPosition;
 		if ( sweep.Hit )
 		{
 			// A horizontal box cannot climb risers: sweep up, across, then down onto support.
 			var lift = MovementTrace( Scene.Trace.Box( Hull, start, start + Vector3.Up * stepHeight ) ).Run();
-			if ( lift.Hit || lift.StartedSolid )
+			if ( lift.Hit || lift.StartedSolid || IsActorSupport( sweep.GameObject ) )
 				return false;
 			var across = MovementTrace( Scene.Trace.Box( Hull, lift.EndPosition, next + Vector3.Up * (stepHeight + 1) ) ).Run();
 			if ( across.Hit || across.StartedSolid )
 				return false;
+			landingStart = across.EndPosition;
 		}
 		// The body may overhang a ledge while its center is already unsupported.
-		var support = MovementTrace( Scene.Trace.Ray( next + Vector3.Up * (stepHeight + 1), next - Vector3.Up * 36 ) ).Run();
-		if ( !support.Hit || support.StartedSolid || support.Normal.z < .7f )
+		var support = MovementTrace( Scene.Trace.Ray( landingStart, next - Vector3.Up * 36 ) ).Run();
+		if ( !support.Hit || support.StartedSolid || support.Normal.z < .7f || IsActorSupport( support.GameObject ) )
 			return false;
-		var ground = MovementTrace( Scene.Trace.Box( Hull, next + Vector3.Up * (stepHeight + 1), next - Vector3.Up * 36 ) ).Run();
-		if ( !ground.Hit || ground.StartedSolid || ground.Normal.z < .7f || ground.EndPosition.z - position.z > stepHeight )
+		var ground = MovementTrace( Scene.Trace.Box( Hull, landingStart, next - Vector3.Up * 36 ) ).Run();
+		if ( !ground.Hit || ground.StartedSolid || ground.Normal.z < .7f || IsActorSupport( ground.GameObject ) || ground.EndPosition.z - position.z > stepHeight )
 			return false;
 		destination = ground.EndPosition + Vector3.Up * .1f;
 		return true;
 	}
+
+	private static bool IsActorSupport( GameObject hit ) =>
+		hit?.GetComponentInParent<BaseNpc>() is not null || hit?.GetComponentInParent<PlayerController>() is not null;
 }

@@ -27,6 +27,8 @@ public static class GhoulCharacter
 		var builder = Model.Builder.WithName( name );
 		var boneBounds = GhoulRenderBounds.Calculate( skeleton, surfaces );
 		var parents = skeleton.Bones.Select( b => b.Parent ).ToArray();
+		if ( mount is JediOutcastMount && glm.AnimationPath.Equals( "models/players/_humanoid/_humanoid.gla", StringComparison.OrdinalIgnoreCase ) )
+			RestoreOutcastLimbHierarchy( skeleton, parents );
 		var profile = GhoulPhysicsProfiles.Find( source, skeleton );
 		if ( profile != null )
 			foreach ( var joint in profile.Joints.Where( j => j.Parent != null && j.Swing == 0 && j.Min == 0 && j.Max == 0 ) )
@@ -161,5 +163,40 @@ public static class GhoulCharacter
 		}
 
 		return builder.Create();
+	}
+
+	private static void RestoreOutcastLimbHierarchy( GlaSkeleton skeleton, int[] parents )
+	{
+		var indices = skeleton.Bones.Select( ( bone, index ) => (bone.Name, index) )
+			.ToDictionary( bone => bone.Name, bone => bone.index, StringComparer.OrdinalIgnoreCase );
+
+		void Attach( string child, string parent )
+		{
+			if ( indices.TryGetValue( child, out int childIndex ) && indices.TryGetValue( parent, out int parentIndex ) )
+				parents[childIndex] = parentIndex;
+		}
+
+		// Outcast stores limb and finger transforms under shared torso/pelvis parents.
+		// Restore their physical hierarchy while keeping the original model-space poses.
+		foreach ( string side in new[] { "l", "r" } )
+		{
+			Attach( side + "femurX", side + "femurYZ" );
+			Attach( side + "tibia", side + "femurYZ" );
+			Attach( side + "talus", side + "tibia" );
+			Attach( side + "tarsal", side + "talus" );
+			Attach( side + "humerusX", side + "humerus" );
+			Attach( side + "radius", side + "humerus" );
+			Attach( side + "radiusX", side + "radius" );
+			Attach( side + "hand", side + "radius" );
+			Attach( side == "l" ? "mc5" : "mc7", side + "hand" );
+			Attach( side + "hang_tag_bone", side + "hand" );
+			for ( int finger = 1; finger <= 5; finger++ )
+			{
+				string prefix = $"{side}_d{finger}_j";
+				Attach( prefix + "1", side + "hand" );
+				Attach( prefix + "2", prefix + "1" );
+				Attach( prefix + "3", prefix + "2" );
+			}
+		}
 	}
 }

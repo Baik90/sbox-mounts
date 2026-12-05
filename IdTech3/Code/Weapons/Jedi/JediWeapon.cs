@@ -198,11 +198,15 @@ public abstract partial class JediWeapon : BaseCombatWeapon
 				cost = d.Cost( secondary, chargedSeconds );
 			}
 		}
-		if ( UsesAmmo )
-			TakePrimaryAmmo( cost );
-		hostNextFire = (secondary ? d.SecondaryMilliseconds : d.PrimaryMilliseconds) / 1000f;
+		void CommitShot()
+		{
+			if ( UsesAmmo )
+				TakePrimaryAmmo( cost );
+			hostNextFire = (secondary ? d.SecondaryMilliseconds : d.PrimaryMilliseconds) / 1000f;
+		}
 		if ( secondary && WeaponId == JediWeaponId.DetPack )
 		{
+			CommitShot();
 			foreach ( var pack in Scene.GetAllComponents<JediProjectile>().Where( p => p.WeaponId == WeaponId && p.Attacker == Attacker ).ToArray() )
 				pack.Detonate();
 		}
@@ -210,9 +214,10 @@ public abstract partial class JediWeapon : BaseCombatWeapon
 		{
 			var plan = JediShotPlan.Build( WeaponId, secondary, chargedSeconds );
 			ray = ResolveLaunchRay( ray, plan.Length == 0 ? 0 : plan.Max( s => s.Radius ) );
-			foreach ( var original in plan )
+			var shots = new (Ray Aim, JediShot Shot)[plan.Length];
+			for ( int i = 0; i < plan.Length; i++ )
 			{
-				var shot = original;
+				var shot = plan[i];
 				if ( WeaponId == JediWeaponId.Bowcaster && !secondary )
 					shot = shot with
 					{
@@ -238,6 +243,13 @@ public abstract partial class JediWeapon : BaseCombatWeapon
 				}
 				var rotation = Rotation.LookAt( ray.Forward ) * Rotation.From( pitch, yaw, 0 );
 				var aim = new Ray( ray.Position, rotation.Forward );
+				if ( Holder is JediNpc npc && WouldHitProtectedActor( npc, aim, shot ) )
+					return false;
+				shots[i] = (aim, shot);
+			}
+			CommitShot();
+			foreach ( var (aim, shot) in shots )
+			{
 				if ( shot.Kind is JediShotKind.Hitscan or JediShotKind.Melee or JediShotKind.Shockwave )
 					FireRay( aim, shot, secondary );
 				else
@@ -247,6 +259,32 @@ public abstract partial class JediWeapon : BaseCombatWeapon
 		PresentShot( secondary );
 		JediBotAwareness.ReportShot( Attacker );
 		return true;
+	}
+
+	private bool WouldHitProtectedActor( JediNpc npc, Ray aim, JediShot shot )
+	{
+		var trace = Scene.Trace.Ray( aim.Position, aim.Position + aim.Forward * shot.Range )
+			.Radius( Math.Max( shot.Radius, 3 ) ).UseHitboxes()
+			.IgnoreGameObjectHierarchy( npc.GameObject ).IgnoreGameObjectHierarchy( GameObject )
+			.WithoutTags( "trigger", "viewmodel", "jedi_projectile" );
+		for ( int i = 0; i < shot.Penetrations; i++ )
+		{
+			var hit = trace.Run();
+			if ( !hit.Hit )
+				break;
+			var actor = hit.GameObject?.GetComponentInParent<Sandbox.Npcs.BaseNpc>()?.GameObject
+				?? hit.GameObject?.GetComponentInParent<PlayerController>()?.GameObject;
+			if ( npc.ShouldAvoidShooting( actor ) )
+				return true;
+			if ( shot.SplashRadius > 0 && Scene.GetAllComponents<Component.IDamageable>().OfType<Component>().Any( victim =>
+				victim.WorldPosition.DistanceSquared( hit.EndPosition ) < shot.SplashRadius * shot.SplashRadius &&
+				npc.ShouldAvoidShooting( victim.GameObject ) ) )
+				return true;
+			if ( hit.GameObject?.GetComponentInParent<Component.IDamageable>() is not Component damageable )
+				break;
+			trace = trace.IgnoreGameObjectHierarchy( damageable.GameObject );
+		}
+		return false;
 	}
 
 	private void FireRay( Ray ray, JediShot shot, bool secondary )
