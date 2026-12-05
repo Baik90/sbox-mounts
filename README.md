@@ -8,6 +8,8 @@ See the full [Mount API docs](https://sbox.game/dev/doc/game-mounts/) to learn m
 
 ## Supported games
 
+**We support 44 of the 152,290 games released on Steam. Only 152,246 to go.** ([SteamDB, 4 December 2026](https://steamdb.info/stats/releases/))
+
 ✅ supported · ⚠️ partial · ❌ not supported · ➖ not applicable · ❔ unverified
 
 Games are ordered within each engine by the share of applicable features supported, with partial support breaking ties.
@@ -93,6 +95,12 @@ Games are ordered within each engine by the share of applicable features support
 | [Quake III Arena](https://store.steampowered.com/app/2200) | `quake3` | ✅ | ❌ | ❌ | ⚠️ | ❌ | ✅ | ✅ |
 | [Return to Castle Wolfenstein](https://store.steampowered.com/app/9010) | `rtcw` | ✅ | ❌ | ❌ | ⚠️ | ❌ | ✅ | ✅ |
 | [Wolfenstein: Enemy&nbsp;Territory](https://store.steampowered.com/app/1873030) | `wolfet` | ✅ | ⚠️ | ❌ | ✅ | ⚠️ | ✅ | ✅ |
+
+### Unreal Engine 2
+
+| Game | Ident | Maps | NPCs | Weapons | Models | Anims | Sounds | Materials |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [POSTAL 2 (+ Paradise Lost and Share the Pain)](https://store.steampowered.com/app/223470) | `postal2` | ❌ | ❌ | ⚠️ | ⚠️ | ⚠️ | ✅ | ⚠️ |
 
 ## Development
 You will need a copy of s&box to develop mounts. You can get it on [Steam](https://store.steampowered.com/app/590830/sbox/) and switch to the [staging branch](https://sbox.game/dev/doc/getting-started/staging-branch), or  [build it from source](https://github.com/Facepunch/sbox-public).

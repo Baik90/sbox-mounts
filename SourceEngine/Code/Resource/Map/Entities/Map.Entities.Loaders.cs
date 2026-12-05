@@ -54,10 +54,9 @@ partial class MapLoader
 			"point_bugbait" => new BugbaitSensorLoader(),
 			"infodecal" => new DecalEntityLoader(),
 			"info_projecteddecal" => new ProjectedDecalEntityLoader(),
+			"env_sprite" => new SpriteEntityLoader(),
 			"env_soundscape" => new SoundscapeEntityLoader(),
-			"weapon_ammo_spawn" when mount is Valve.Left4Dead2 => new AmmoPileLoader(),
-			"weapon_smg_spawn" or "weapon_smg_silenced_spawn" or "weapon_smg_mp5_spawn" when mount is Valve.Left4Dead2 =>
-				new SmgRackLoader( mount, className.ToLowerInvariant()[..^6] ),
+			var pickup when mount?.MapPickup( pickup ) is { } definition => new UsablePickupLoader( definition.Model, definition.Configure ),
 			var spawn when (mount?.PlayerStarts ?? SourceGameMount.CommonPlayerStarts).Contains( spawn ) => new SpawnEntityLoader(),
 			_ => null
 		};
