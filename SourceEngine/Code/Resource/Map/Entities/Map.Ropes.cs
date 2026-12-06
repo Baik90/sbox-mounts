@@ -101,7 +101,6 @@ partial class MapLoader
 			line.Opaque = !surface.Translucent && !surface.Additive && surface.Alpha == 1;
 			line.Additive = surface.Additive;
 			line.Color = Color.White.WithAlpha( surface.Alpha );
-			line.Lighting = true;
 			line.CastShadows = line.Opaque && (entity.Integer( "effects" ) & 16) == 0;
 #pragma warning disable CS0618
 			line.Texturing = line.Texturing with
@@ -127,7 +126,7 @@ partial class MapLoader
 			if ( wind.GustDelay <= 0.1f ) wind.GustDelay = 10;
 			wind.ExtraGustDelay = Math.Max( 0, entity.Number( "maxgustdelay" ) );
 			wind.GustDuration = Math.Max( 0, entity.Number( "gustduration" ) );
-			wind.DirectionChange = Math.Clamp( entity.Integer( "gustdirchange" ), 0, 360 );
+			wind.DirectionChange = (int)Math.Clamp( entity.Number( "gustdirchange" ), 0, 360 );
 			go.Enabled = true;
 			return wind;
 
