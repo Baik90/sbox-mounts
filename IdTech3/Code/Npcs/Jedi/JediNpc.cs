@@ -1,4 +1,5 @@
 using Sandbox.Npcs;
+using Sandbox.Npcs.Layers;
 
 
 namespace IdTech3.jedi;
@@ -8,6 +9,10 @@ namespace IdTech3.jedi;
 public sealed partial class JediNpc : BaseCombatNpc
 {
 	[Property, Sync, Title( "Search and Destroy" )] public bool SearchAndDestroy { get; set; } = true;
+	[Property] public bool AttacksOtherSpecies { get; set; }
+	[Property] public bool RandomSaber { get; set; }
+	[Property] public JediNpcAttack InnateAttack { get; set; }
+	[Property] public GameObject CarriedAttackModel { get; set; }
 	[Property, Sync] public JediSaberColor SaberColor { get; set; } = JediSaberColor.Blue;
 	[Property]
 	public string FixedWeaponPath
@@ -46,7 +51,7 @@ public sealed partial class JediNpc : BaseCombatNpc
 	{
 		get; private set;
 	}
-	public bool ForceEnabled => Weapon is JediSaberWeapon;
+	public bool ForceEnabled => Weapon is JediSaberWeapon && Profile?.Model != "saber_droid";
 	public GameObject Enemy => enemy;
 	public JediBotProfile Profile
 	{
@@ -58,14 +63,49 @@ public sealed partial class JediNpc : BaseCombatNpc
 	private float chargeUntil;
 	private Vector3 lastPosition, lastKnownPoint;
 	private float overhealSeconds;
+	private float droidFleeUntil;
+	private Vector3 droidFleeFrom;
 	public Vector3 BotVelocity
 	{
 		get; private set;
 	}
-	public const float VisualGroundClearance = 2;
+	// Movement values from the shipped single-player NPC definitions.
+	private (float Walk, float Run, bool Droid) SinglePlayerMovement => Profile?.Model switch
+	{
+		"gonk" => (30, 40, true),
+		"mouse" => (150, 500, true),
+		"protocol" or "r2d2" or "r5d2" or "interrogator" or "probe" => (50, 150, true),
+		"assassin_droid" => (55, 200, true),
+		"saber_droid" => (60, 200, true),
+		"sentry" => (250, 400, true),
+		"hazardtrooper" => (55, 65, false),
+		"rockettrooper" => (55, 150, false),
+		"galak_mech" => (45, 150, true),
+		"glider" => (50, 150, false),
+		"mark1" => (70, 150, true),
+		"mark2" => (75, 150, true),
+		"minemonster" => (50, 210, false),
+		_ => default
+	};
+	private bool IsDroid => SinglePlayerMovement.Droid;
+	internal bool HasBipedDroidRig => Profile?.Model is "saber_droid" or "assassin_droid" or "protocol" or "gonk";
+	internal bool UsesHeavyTrooperGait => Profile?.Model == "hazardtrooper";
+	internal (float Walk, float Run) GroundGaitSpeeds => (SinglePlayerMovement.Walk, SinglePlayerMovement.Run);
+	private bool HasSinglePlayerMovement => SinglePlayerMovement.Walk > 0;
+	private float PatrolSpeed => HasSinglePlayerMovement ? SinglePlayerMovement.Walk : 250;
+	private float CombatSpeed => HasSinglePlayerMovement ? SinglePlayerMovement.Run : 250;
+	private bool IsPassiveDroid => IsDroid && Allegiance == JediNpcDisposition.Neutral && InnateAttack == JediNpcAttack.None && !Weapon.IsValid();
+
+	[Property] internal float BodyScale { get; set; } = 1;
+	internal static readonly BBox MouseHull = new( new Vector3( -8, -8, 0 ), new Vector3( 8, 8, 16 ) );
+	private BBox MovementHull => Profile?.Model == "mouse" ? MouseHull : new( Hull.Mins * BodyScale, Hull.Maxs * BodyScale );
+
+	public const float VisualGroundClearance = 0.1f;
 	public static readonly BBox Hull = new( new Vector3( -15, -15, 0 ), new Vector3( 15, 15, 64 ) );
 
-	public void Configure( JediNpcTemplate template, JediBotProfile profile )
+	public void Configure( JediNpcTemplate template, JediBotProfile profile ) => Configure( template, profile, giveWeapon: true );
+
+	internal void Configure( JediNpcTemplate template, JediBotProfile profile, bool giveWeapon )
 	{
 		Profile = profile;
 		ProfileId = profile.Id;
@@ -77,9 +117,10 @@ public sealed partial class JediNpc : BaseCombatNpc
 		Faction = Allegiance == JediNpcDisposition.Hostile ? Factions.Enemy : Allegiance == JediNpcDisposition.Friendly ? Factions.Ally : Factions.Citizen;
 		MaxHealth = 100;
 		Health = 125;
-		EyeHeight = 60; // DEFAULT_MAXS_2 - DEFAULT_MINS_2 - 4, measured from feet.
+		EyeHeight = 60 * BodyScale; // DEFAULT_MAXS_2 - DEFAULT_MINS_2 - 4, measured from feet.
 		SpeedVariation = 0;
-		WeaponChoices = [GameObject.GetPrefab( JediWeapons.Get( template.Weapon ).PrefabPath.Insert( 0, "mount://jediacademy/" ) )];
+		if ( giveWeapon )
+			WeaponChoices = [GameObject.GetPrefab( JediWeapons.Get( template.Weapon ).PrefabPath.Insert( 0, "mount://jediacademy/" ) )];
 	}
 	protected override async Task OnLoad()
 	{
@@ -90,6 +131,8 @@ public sealed partial class JediNpc : BaseCombatNpc
 		if ( !IsValid )
 			return;
 		Profile ??= JediBotCatalog.Load( mount ).FirstOrDefault( p => p.Id == ProfileId );
+		if ( Profile == null && ProfileId?.StartsWith( "preset_", StringComparison.Ordinal ) == true && ModelPath?.Split( '/' ) is { Length: >= 2 } modelParts )
+			Profile = JediNpcPreset.FallbackProfile( ProfileId, DisplayName, modelParts[^2] );
 		if ( Renderer.IsValid() && !string.IsNullOrEmpty( ModelPath ) )
 			Renderer.Model = Model.Load( ModelPath );
 	}
@@ -108,14 +151,18 @@ public sealed partial class JediNpc : BaseCombatNpc
 		}
 		if ( Movement.IsValid() )
 		{
-			Movement.WalkSpeed = 125;
-			Movement.RunSpeed = 250;
+			Movement.WalkSpeed = HasSinglePlayerMovement ? SinglePlayerMovement.Walk : 125;
+			Movement.RunSpeed = CombatSpeed;
 			Movement.TurnSpeed = 0;
 		}
+		if ( GetComponent<NavMeshAgent>() is { } agent && HasSinglePlayerMovement )
+			agent.MaxSpeed = CombatSpeed;
 		if ( Weapon.IsValid() )
 			Weapon.HoldBone = "rhand";
 		if ( Weapon is JediSaberWeapon saber )
 		{
+			if ( Networking.IsHost && RandomSaber )
+				SaberColor = RandomJediSaberColor();
 			saber.BladeColor = SaberColor;
 			saber.Style = Skill < 3 ? JediSaberStyle.Fast : Skill < 5 ? JediSaberStyle.Medium : JediSaberStyle.Strong;
 		}
@@ -153,6 +200,8 @@ public sealed partial class JediNpc : BaseCombatNpc
 		// The native carry/airborne controller owns position and rotation until we land.
 		if ( PhysicsCarrier.IsValid() || IsAirborne || IsKnockedDown )
 		{
+			creatureAttackTarget = null;
+			ReleaseRancorVictim();
 			BotVelocity = Vector3.Zero;
 			lastPosition = WorldPosition;
 			return;
@@ -162,12 +211,19 @@ public sealed partial class JediNpc : BaseCombatNpc
 		clock += dt;
 		BotVelocity = (WorldPosition - lastPosition) / dt;
 		lastPosition = WorldPosition;
-		if ( !ValidEnemy( enemy ) || IsSquadmate( enemy ) )
+		if ( UpdateCreatureAttack() )
+			return;
+		if ( IsPassiveDroid && clock < droidFleeUntil && Movement is NavigationLayer fleeNavigation )
+		{
+			FleeFromHit( fleeNavigation, dt );
+			return;
+		}
+		if ( IsPassiveDroid || !ValidEnemy( enemy ) || IsSquadmate( enemy ) )
 			enemy = null;
 		if ( clock >= nextScan )
 		{
 			nextScan = clock + .1f;
-			var found = FindEnemy();
+			var found = IsPassiveDroid ? null : FindEnemy();
 			if ( found.IsValid() && found != enemy )
 			{
 				AcquireEnemy( found );
@@ -175,11 +231,14 @@ public sealed partial class JediNpc : BaseCombatNpc
 		}
 		Engaged = enemy.IsValid();
 
-		if ( !Engaged )
+		if ( !Engaged || (!Weapon.IsValid() && InnateAttack == JediNpcAttack.None) )
 		{
-			charging = false;
+			Charging = false;
 			defending = false;
-			SearchForEnemies( dt );
+			if ( Movement is FlyingLayer flight )
+				HoverAtSpawn( flight );
+			else
+				SearchForEnemies( dt );
 			return;
 		}
 		Vector3 point = JediAimPoint( enemy );
@@ -200,9 +259,15 @@ public sealed partial class JediNpc : BaseCombatNpc
 			return;
 		}
 		float distance = EyePosition.Distance( point );
-		MoveForCombat( point, distance, visible, dt );
+		if ( Movement is FlyingLayer combatFlight )
+			FlyForCombat( combatFlight, point, visible );
+		else
+			MoveForCombat( point, distance, visible, dt );
 		if ( Weapon is not JediWeapon weapon || !weapon.IsActive )
+		{
+			TryInnateAttack( point, visible, dt );
 			return;
+		}
 		var velocity = visible ? TargetVelocity( enemy ) : Vector3.Zero;
 		var targetAngles = Rotation.LookAt( point - EyePosition ).Angles();
 		var aimPoint = visible && Profile.Accuracy / Skill <= 8 ? JediBotCombat.LeadPoint( point, velocity, distance, weapon.WeaponId ) : point;
@@ -226,22 +291,22 @@ public sealed partial class JediNpc : BaseCombatNpc
 		WorldRotation = Rotation.FromYaw( yaw );
 		Animation?.SetLookTarget( point );
 		if ( weapon is JediSaberWeapon forceSaber &&
-			(forceSaber.SaberInFlight || (visible &&
+			(forceSaber.SaberInFlight || (ForceEnabled && visible &&
 				(forceSaber.TryNpcSaberThrow( point ) || forceSaber.TryNpcForce( this, enemy, point )))) )
 			return;
-		if ( (weapon is JediSaberWeapon && (distance > 128 || (defending && JediBotCombat.Blockable( EnemyWeapon )))) || !visible || clock - acquired < Profile.ReactionMilliseconds( Skill ) / 1000f || !JediBotCombat.InFireCone( new Angles( pitch, yaw, 0 ), targetAngles, weapon.WeaponId, distance, charging ) )
+		if ( (weapon is JediSaberWeapon && (distance > 128 || (defending && JediBotCombat.Blockable( EnemyWeapon )))) || !visible || clock - acquired < Profile.ReactionMilliseconds( Skill ) / 1000f || !JediBotCombat.InFireCone( new Angles( pitch, yaw, 0 ), targetAngles, weapon.WeaponId, distance, Charging ) )
 			return;
-		if ( charging && chargingWeapon != weapon.WeaponId )
+		if ( Charging && chargingWeapon != weapon.WeaponId )
 		{
-			charging = false;
+			Charging = false;
 			chargeUntil = 0;
 		}
-		bool secondary = charging ? chargingSecondary : JediBotCombat.Secondary( weapon.WeaponId, distance );
+		bool secondary = Charging ? chargingSecondary : JediBotCombat.Secondary( weapon.WeaponId, distance );
 		if ( weapon.Definition.Charges( secondary ) )
 		{
-			if ( !charging )
+			if ( !Charging )
 			{
-				charging = true;
+				Charging = true;
 				chargingWeapon = weapon.WeaponId;
 				chargingSecondary = secondary;
 				chargeDuration = Game.Random.Float( .5f, 1 );
@@ -256,11 +321,13 @@ public sealed partial class JediNpc : BaseCombatNpc
 		var hitActor = line.GameObject?.GetComponentInParent<BaseNpc>()?.GameObject ?? line.GameObject?.GetComponentInParent<PlayerController>()?.GameObject;
 		if ( ShouldAvoidShooting( hitActor ) )
 			return;
-		float chargedSeconds = charging ? Math.Clamp( clock - chargeUntil + chargeDuration, 0, 3 ) : 0;
+		float chargedSeconds = Charging ? Math.Clamp( clock - chargeUntil + chargeDuration, 0, 3 ) : 0;
 		if ( weapon.TryFire( ray, secondary, chargedSeconds ) )
 		{
 			ShotsFired++;
-			charging = false;
+			if ( weapon.WeaponId == JediWeaponId.Thermal )
+				thermalThrowUntil = clock + ThermalThrowDuration;
+			Charging = false;
 			chargeUntil = 0;
 		}
 	}
@@ -270,11 +337,23 @@ public sealed partial class JediNpc : BaseCombatNpc
 			return false;
 		if ( IsSquadmate( actor ) )
 			return true;
-		return actor != enemy && GetDisposition( actor ) != Disposition.Hostile;
+		return !AttacksOtherSpecies && actor != enemy && GetDisposition( actor ) != Disposition.Hostile;
 	}
 
-	private bool IsSquadmate( GameObject actor ) =>
-		actor.IsValid() && actor.GetComponent<JediNpc>() is { } bot && bot.Allegiance == Allegiance;
+	private string Species => Profile?.Model switch
+	{
+		"mutant_rancor" => "rancor",
+		_ => Profile?.Model
+	};
+
+	private bool IsSquadmate( GameObject actor )
+	{
+		if ( !actor.IsValid() || actor.GetComponent<JediNpc>() is not { } bot )
+			return false;
+		if ( AttacksOtherSpecies || bot.AttacksOtherSpecies )
+			return Species is { } species && species == bot.Species;
+		return bot.Allegiance == Allegiance;
+	}
 
 	private static Vector3 JediAimPoint( GameObject target ) => target.GetComponent<PlayerController>()?.EyePosition ?? target.GetComponent<BaseNpc>()?.EyePosition ?? target.WorldPosition;
 	private static float TargetHealth( GameObject target ) => target.GetComponents<IDamageable>().FirstOrDefault( d => d.MaxHealth > 0 )?.Health ?? 100;
@@ -294,7 +373,7 @@ public sealed partial class JediNpc : BaseCombatNpc
 		float best = enemy.IsValid() ? EyePosition.Distance( JediAimPoint( enemy ) ) - 128 : 8192;
 		foreach ( var target in Scene.GetAllComponents<Component.IDamageable>().OfType<Component>().Select( c => c.GameObject ).Distinct() )
 		{
-			if ( !ValidEnemy( target ) || IsSquadmate( target ) || (target != aggressor && (Allegiance == JediNpcDisposition.Neutral || GetDisposition( target ) != Disposition.Hostile)) )
+			if ( !ValidEnemy( target ) || IsSquadmate( target ) || (!AttacksOtherSpecies && target != aggressor && (Allegiance == JediNpcDisposition.Neutral || GetDisposition( target ) != Disposition.Hostile)) )
 				continue;
 			var point = JediAimPoint( target );
 			float distance = EyePosition.Distance( point );
@@ -317,6 +396,19 @@ public sealed partial class JediNpc : BaseCombatNpc
 	}
 	public static Vector3 TargetVelocity( GameObject target ) => target?.GetComponent<PlayerController>()?.Velocity ?? target?.GetComponent<JediNpc>()?.BotVelocity ?? target?.GetComponent<Rigidbody>()?.Velocity ?? Vector3.Zero;
 
+	protected override void OnDeath( Component.IDamageable.DeathEvent death )
+	{
+		ReleaseRancorVictim();
+		PlayDroidDeath();
+		base.OnDeath( death );
+	}
+
+	protected override void OnDisabled()
+	{
+		ReleaseRancorVictim();
+		base.OnDisabled();
+	}
+
 	protected override void OnDamaging( Component.IDamageable.DamageEvent e )
 	{
 		base.OnDamaging( e );
@@ -327,8 +419,19 @@ public sealed partial class JediNpc : BaseCombatNpc
 	protected override void OnDamaged( Component.IDamageable.DamageEvent e )
 	{
 		base.OnDamaged( e );
+		if ( e.AcceptedDamage > 0 && Health > 0 )
+			PlayDroidPain();
 		var attacker = e.DamageInfo.Attacker;
-		if ( ValidEnemy( attacker ) && !IsSquadmate( attacker ) && (Allegiance == JediNpcDisposition.Neutral || GetDisposition( attacker ) == Disposition.Hostile) )
+		if ( IsPassiveDroid && Profile?.Model is ("r2d2" or "r5d2" or "protocol" or "mouse") &&
+			e.AcceptedDamage > 0 && attacker.IsValid() && attacker != GameObject && !IsSquadmate( attacker ) )
+		{
+			droidFleeFrom = attacker.WorldPosition;
+			droidFleeUntil = clock + 2;
+			hasSearchGoal = false;
+			navAttempted = false;
+			return;
+		}
+		if ( !IsPassiveDroid && ValidEnemy( attacker ) && !IsSquadmate( attacker ) && (AttacksOtherSpecies || attacker.GetComponent<JediNpc>() is { AttacksOtherSpecies: true } || Allegiance == JediNpcDisposition.Neutral || GetDisposition( attacker ) == Disposition.Hostile) )
 		{
 			aggressor = attacker;
 			if ( !ValidEnemy( enemy ) )

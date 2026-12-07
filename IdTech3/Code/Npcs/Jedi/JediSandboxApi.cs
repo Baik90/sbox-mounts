@@ -14,7 +14,7 @@ public sealed class JediSandboxApi : Component
 				Reactions = Enumerable.Range( 1, 5 ).Select( p.ReactionMilliseconds ).ToArray(),
 				AimErrors = Enumerable.Range( 1, 5 ).Select( p.AimErrorDegrees ).ToArray() } ).ToArray(),
 			Weapons = JediWeapons.All.Select( w => new { w.Id, w.Title, w.PrefabPath } ).ToArray(),
-			Presets = JediNpcPresets.All.Select( p => new { p.Name, p.PrefabPath } ).ToArray(),
+			Presets = JediNpcPresets.Academy.Select( p => new { p.Name, p.PrefabPath } ).ToArray(),
 			AllowedWeapons = JediNpcTemplate.AllowedWeapons
 		} );
 	}

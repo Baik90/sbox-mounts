@@ -96,7 +96,6 @@ public sealed class JediProjectile : Component, Component.IDamageable
 	private bool shockStarted;
 	private ModelRenderer shell;
 	private Vector3 impactNormal = Vector3.Up;
-	private float laserLength = -1;
 	private int remainingBounces;
 	private bool initialized;
 	private float lastSaberDeflect = -1;
@@ -171,10 +170,7 @@ public sealed class JediProjectile : Component, Component.IDamageable
 			Armed = true;
 			if ( Shot.Kind == JediShotKind.TripLaser )
 			{
-				var ray = Scene.Trace.Ray( WorldPosition + SurfaceNormal * 3, WorldPosition + SurfaceNormal * 1024 )
-					.UseHitboxes().IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "viewmodel", "jedi_projectile" ).Run();
-				float length = ray.EndPosition.Distance( WorldPosition );
-				laserLength = length;
+				var ray = TraceTripLaser( out _, out _ );
 				if ( ray.StartedSolid || ray.GameObject?.GetComponentInParent<PlayerController>() != null )
 					Detonate();
 			}
@@ -209,7 +205,9 @@ public sealed class JediProjectile : Component, Component.IDamageable
 					lastSaberDeflect = Age;
 					return;
 				}
-		var hit = Trace( WorldPosition, next ).Run();
+		bool sticks = Shot.Kind is JediShotKind.TripLaser or JediShotKind.TripProximity or JediShotKind.DetPack;
+		var trace = Trace( WorldPosition, next );
+		var hit = (sticks ? trace.UseHitPosition( true ) : trace).Run();
 		if ( !hit.Hit && !hit.StartedSolid )
 		{
 			WorldPosition = next;
@@ -226,7 +224,7 @@ public sealed class JediProjectile : Component, Component.IDamageable
 		WorldPosition = hit.EndPosition;
 		impactNormal = hit.Normal;
 		var victim = hit.GameObject.IsValid() ? hit.GameObject.GetComponentInParent<IDamageable>() : null;
-		if ( Shot.Kind is JediShotKind.TripLaser or JediShotKind.TripProximity or JediShotKind.DetPack )
+		if ( sticks )
 		{
 			Stuck = true;
 			stuckAge = Age;
@@ -234,8 +232,11 @@ public sealed class JediProjectile : Component, Component.IDamageable
 			Laser = Shot.Kind == JediShotKind.TripLaser;
 			attachedHit = hit;
 			PresentSound( WeaponId == JediWeaponId.DetPack ? "sound/weapons/detpack/stick.wav" : "sound/weapons/laser_trap/stick.wav" );
-			SurfaceNormal = hit.Normal.Length > .5f ? hit.Normal : Vector3.Up;
-			WorldPosition += SurfaceNormal * (Shot.Radius + .1f);
+			SurfaceNormal = hit.Normal.Length > .5f ? hit.Normal.Normal : Vector3.Up;
+			var up = MathF.Abs( SurfaceNormal.z ) > .98f ? Vector3.Forward : Vector3.Up;
+			// Both imported models have their mounting face at X = 0 and point along +X.
+			WorldRotation = Rotation.LookAt( SurfaceNormal, up );
+			WorldPosition = (hit.Hit && !hit.StartedSolid ? hit.HitPosition : hit.EndPosition) + SurfaceNormal * .1f;
 			if ( hit.GameObject.IsValid() )
 				GameObject.SetParent( hit.GameObject, true );
 			return;
@@ -270,6 +271,14 @@ public sealed class JediProjectile : Component, Component.IDamageable
 		if ( victim != null && Shot.Damage > 0 )
 			BaseCombatWeapon.ShootBullet( hit, Shot.Damage, Shot.Damage * 2, Attacker, Weapon, new TagSet { "jedi", "energy" }, false );
 		Detonate( hit.GameObject );
+	}
+
+	private SceneTraceResult TraceTripLaser( out Vector3 emitter, out Vector3 direction )
+	{
+		direction = WorldRotation.Forward;
+		emitter = WorldPosition + direction * 6.5f;
+		return Scene.Trace.Ray( emitter, emitter + direction * 1024 ).UseHitboxes()
+			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "viewmodel", "jedi_projectile" ).Run();
 	}
 
 	public void Detonate( GameObject directHit = null )
@@ -397,8 +406,8 @@ public sealed class JediProjectile : Component, Component.IDamageable
 		{
 			if ( Laser && Armed )
 			{
-				var hit = Scene.Trace.Ray( WorldPosition, WorldPosition + SurfaceNormal * 1024 ).IgnoreGameObjectHierarchy( GameObject ).Run();
-				JediEffectPlayer.Play( Scene, "tripMine/laserMP", WorldPosition, SurfaceNormal, hit.EndPosition );
+				var hit = TraceTripLaser( out var emitter, out var direction );
+				JediEffectPlayer.Play( Scene, "tripMine/laserMP", emitter, direction, hit.EndPosition );
 			}
 			return;
 		}

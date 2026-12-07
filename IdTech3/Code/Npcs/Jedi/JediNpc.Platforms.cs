@@ -93,7 +93,7 @@ public sealed partial class JediNpc
 		if ( Movement is not NavigationLayer navigation )
 			return;
 
-		var sweep = MovementTrace( Scene.Trace.Box( Hull, WorldPosition + Vector3.Up, WorldPosition + Vector3.Up + displacement ) )
+		var sweep = MovementTrace( Scene.Trace.Box( MovementHull, WorldPosition + Vector3.Up, WorldPosition + Vector3.Up + displacement ) )
 			.IgnoreGameObjectHierarchy( platform.GameObject ).Run();
 		if ( !sweep.StartedSolid && !sweep.Hit )
 			ApplyGroundMove( navigation, WorldPosition + displacement, Vector3.Zero );

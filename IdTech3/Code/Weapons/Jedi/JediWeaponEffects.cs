@@ -62,9 +62,12 @@ internal static class JediWeaponEffects
 			JediEffectPlayer.Play( scene, "thermal/shockwave", position, Vector3.Up );
 	}
 
-	public static SoundHandle Sound( string path, Vector3 position, bool loop = false )
+	public static SoundHandle Sound( string path, Vector3 position, bool loop = false ) =>
+		Sound( Sandbox.Mounting.Directory.Get( "jediacademy" ) as JediMount, path, position, loop );
+
+	internal static SoundHandle Sound( JediMount mount, string path, Vector3 position, bool loop = false )
 	{
-		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( path ) || Sandbox.Mounting.Directory.Get( "jediacademy" ) is not JediAcademyMount mount )
+		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( path ) || mount == null )
 			return null;
 		var file = mount.LoadWeaponSample( path, loop );
 		if ( file == null || file.IsError )

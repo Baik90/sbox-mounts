@@ -60,12 +60,20 @@ public static class GhoulCharacter
 		List<Transform> AnimationFrame( Transform[] global ) => order.Select( i => parents[i] < 0 ? new Transform( ModelRotation * global[i].Position, ModelRotation * global[i].Rotation ) : GlaSkeleton.Relative( global[parents[i]], global[i] ) ).ToList();
 		builder.AddAnimation( "bind_pose", 1 ).WithLooping( true ).AddFrame( AnimationFrame( skeleton.Bones.Select( b => b.Bind ).ToArray() ) );
 		var clips = mount.LoadCharacterClips( glm, skeleton );
+		string character = GhoulPhysicsProfiles.ModelName( source );
 		// Several named sequences reuse source frames. Decode each frame only once per model build.
 		var frameCache = new Dictionary<int, List<Transform>>();
 		foreach ( var entry in GhoulAnimations.Select( clips ) )
 		{
 			var clip = entry.Clip;
 			var sequence = builder.AddAnimation( entry.Name, MathF.Abs( clip.Fps ) ).WithLooping( clip.LoopStart >= 0 );
+			int seamFrames = (character, clip.Name) switch
+			{
+				("gonk", "both_walk1" or "both_walk2" or "both_run1") => 4,
+				("howler" or "wampa", "both_run1") => 3,
+				_ => 0
+			};
+			bool smoothLoop = seamFrames > 0 && clip.LoopStart == 0 && clip.Count > seamFrames;
 			for ( int f = 0; f < clip.Count; f++ )
 			{
 				int frame = GhoulAnimations.SourceFrame( clip, f );
@@ -73,6 +81,19 @@ public static class GhoulCharacter
 				{
 					pose = AnimationFrame( skeleton.ModelJointPose( frame ) );
 					frameCache.Add( frame, pose );
+				}
+
+				if ( smoothLoop && f >= clip.Count - seamFrames )
+				{
+					// These shipped gait clips have a visible discontinuity at the loop boundary.
+					// Close the loop without changing its duration or the cached source frames.
+					var first = frameCache[GhoulAnimations.SourceFrame( clip, 0 )];
+					float blend = (f - (clip.Count - seamFrames) + 1f) / seamFrames;
+					blend = blend * blend * (3 - 2 * blend);
+					pose = pose.Select( ( bone, i ) => new Transform(
+						Vector3.Lerp( bone.Position, first[i].Position, blend ),
+						Rotation.Slerp( bone.Rotation, first[i].Rotation, blend ),
+						Vector3.Lerp( bone.Scale, first[i].Scale, blend ) ) ).ToList();
 				}
 
 				sequence.AddFrame( pose );

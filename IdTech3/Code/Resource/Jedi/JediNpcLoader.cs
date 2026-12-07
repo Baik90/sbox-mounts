@@ -9,13 +9,11 @@ internal sealed class JediNpcLoader( JediNpcPreset preset, string weaponPath = n
 		if ( academy?.IsMounted != true )
 			return null;
 		var profiles = JediBotCatalog.Load( academy );
-		var profile = profiles.FirstOrDefault( p => p.Model == preset.Model );
-		if ( profile == null )
-			return null;
+		var profile = preset.Profile( profiles );
 
 		var template = preset.Template( profiles );
 		string group = Host is JediOutcastMount ? "Jedi Outcast" : "Jedi Academy";
-		return prefab = JediNpcPrefabs.BuildPrefab( template, profile with { ModelMount = Host.Ident }, Path, true, weaponPath, group );
+		return prefab = JediNpcPrefabs.BuildPrefab( template, profile with { ModelMount = Host.Ident }, Path, true, weaponPath, group, preset );
 	}
 	protected override void Shutdown()
 	{

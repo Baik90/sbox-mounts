@@ -83,18 +83,30 @@ public abstract partial class JediWeapon
 	{
 		var state = Motion;
 		var angles = JediWeaponMotion.SwayAngles( Time.Now, state?.Speed ?? 0, state?.BobCycle ?? 0 );
-		var position = view.PointToWorld( ViewModelOffset ) + Vector3.Up * JediWeaponMotion.LandingOffset( state?.LandingAge ?? 10, state?.LandingChange ?? 0 )
-			+ view.Rotation.Up * JediWeaponMotion.FovOffset( fov );
+		var offset = ViewModelOffset;
+		float fovOffset = JediWeaponMotion.FovOffset( fov );
+		var modelPose = global::Transform.Zero;
 		EnsureFireAnimation();
+		if ( WeaponId is JediWeaponId.TripMine or JediWeaponId.DetPack &&
+			PickupModel is { IsError: false } explosive )
+		{
+			float screenScale = MathF.Tan( Math.Clamp( fov, 30f, 90f ) * MathF.PI / 360f );
+			offset = new Vector3( 28, -18 * screenScale, -17 * screenScale );
+			fovOffset = 0;
+			modelPose.Rotation = Rotation.FromYaw( 180 );
+			modelPose.Position = -(modelPose.Rotation * explosive.RenderBounds.Center);
+		}
+		var position = view.PointToWorld( offset ) + Vector3.Up * JediWeaponMotion.LandingOffset( state?.LandingAge ?? 10, state?.LandingChange ?? 0 )
+			+ view.Rotation.Up * fovOffset;
 		var basis = new Transform( position, (view.Rotation.Angles() + angles).ToRotation() );
-		return basis.ToWorld( fireAnimation?.Sample( fireAnimationAge ) ?? global::Transform.Zero );
+		return basis.ToWorld( fireAnimation?.Sample( fireAnimationAge ) ?? global::Transform.Zero ).ToWorld( modelPose );
 	}
 
 	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
 	{
 		if ( !ViewModel.IsValid() )
 			return;
-		// The mounted world mesh supplies a usable view without inventing MD3 tag/hand animation.
+		// Apply first-person camera motion and the model alignment.
 		ViewModel.WorldTransform = GetViewWeaponTransform( view.Transform, view.FieldOfView );
 		ViewModel.Enabled = !zoomed;
 	}
@@ -102,6 +114,7 @@ public abstract partial class JediWeapon
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		UpdateInventoryIcon();
 		if ( chargeSound != null )
 			chargeSound.Position = PresentationMuzzle().Position;
 		if ( GetComponent<SkinnedModelRenderer>( true ) is { } loose )

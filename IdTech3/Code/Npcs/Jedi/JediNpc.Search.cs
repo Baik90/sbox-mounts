@@ -93,12 +93,12 @@ public sealed partial class JediNpc
 		else
 		{
 			var start = WorldPosition;
-			if ( !(ridePlatform.IsValid() && FollowPlatform( navigation, searchGoal, searchGoal, 250, dt )) &&
-				(directSearchGoal || (!FollowOriginalRoute( navigation, searchGoal, 250, dt ) && !TryNavigate( navigation, searchGoal, 16, 250 ))) )
+			if ( !(ridePlatform.IsValid() && FollowPlatform( navigation, searchGoal, searchGoal, PatrolSpeed, dt )) &&
+				(directSearchGoal || (!FollowOriginalRoute( navigation, searchGoal, PatrolSpeed, dt ) && !TryNavigate( navigation, searchGoal, 16, PatrolSpeed ))) )
 			{
 				navigation.Stop();
 				var offset = (searchGoal - start).WithZ( 0 );
-				float step = Math.Min( 250 * dt, offset.Length );
+				float step = Math.Min( PatrolSpeed * dt, offset.Length );
 				if ( step > .01f && TryGroundMove( offset.Normal, step, out var next ) )
 				{
 					ApplyGroundMove( navigation, next, offset.Normal * (step / dt) );

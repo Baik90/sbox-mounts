@@ -6,11 +6,13 @@ namespace IdTech3.jedi;
 public sealed partial class JediNpc
 {
 	private Vector3 lastKnownPosition;
+	internal const float ThermalThrowDuration = 1.6f;
+	private float thermalThrowUntil;
 	private float nextStrafe, nextBackoff, backoffUntil, nextDefense, nextPower, chargeDuration;
 	private int strafeSide = 1;
 	private bool defending, strongPower, chargingSecondary;
 	private JediWeaponId chargingWeapon;
-	private bool charging;
+	[Sync( SyncFlags.FromHost )] internal bool Charging { get; private set; }
 	public bool Defending => defending;
 
 	private void AcquireEnemy( GameObject target )
@@ -25,7 +27,7 @@ public sealed partial class JediNpc
 		lastKnownPoint = JediAimPoint( target );
 		lastKnownPosition = target.WorldPosition;
 		nextOffset = 0;
-		charging = false;
+		Charging = false;
 		chargeUntil = 0;
 		backoffUntil = nextBackoff = nextDefense = nextStrafe = 0;
 		defending = false;
@@ -62,7 +64,7 @@ public sealed partial class JediNpc
 			defending = !defending;
 			nextDefense = clock + Game.Random.Float( .5f, 2 );
 		}
-		if ( EnemyWeapon == JediWeaponId.Saber && distance < 80 && clock >= nextBackoff )
+		if ( !IsDroid && EnemyWeapon == JediWeaponId.Saber && distance < 80 && clock >= nextBackoff )
 		{
 			if ( Game.Random.Int( 1, 10 ) < 8 )
 				backoffUntil = clock + Game.Random.Float( .3f, .7f );
@@ -82,9 +84,9 @@ public sealed partial class JediNpc
 		}
 		var id = Weapon is JediWeapon gun ? gun.WeaponId : JediWeaponId.Blaster;
 		Vector3 goal = visible ? enemy.WorldPosition : lastKnownPosition;
-		float stop = visible ? 54 : 16;
+		float stop = visible ? (IsDroid && InnateAttack == JediNpcAttack.Bolt ? 256 : 54) : 16;
 		bool tactical = false;
-		if ( visible )
+		if ( visible && Weapon.IsValid() )
 		{
 			var toward = (goal - WorldPosition).WithZ( 0 ).Normal;
 			if ( toward.IsNearlyZero() )
@@ -93,7 +95,7 @@ public sealed partial class JediNpc
 			{
 				float forward = clock < backoffUntil ? -1 : distance > 54 ? 1 : 0;
 				var wish = toward * forward;
-				if ( distance < 80 )
+				if ( distance < 80 && !HasBipedDroidRig )
 					wish += Vector3.Cross( Vector3.Up, toward ) * strafeSide;
 				if ( !wish.IsNearlyZero() )
 				{
@@ -111,7 +113,7 @@ public sealed partial class JediNpc
 			{
 				float spacing = JediBotCombat.PreferredDistance( id );
 				// JA escapes low health and retreats from opponents inside the weapon's range band.
-				if ( distance < spacing || (Health < 40 && distance < 400) )
+				if ( !IsDroid && (distance < spacing || (Health < 40 && distance < 400)) )
 				{
 					goal = WorldPosition - toward * 128;
 					stop = 0;
@@ -119,8 +121,19 @@ public sealed partial class JediNpc
 				}
 				else if ( distance <= spacing + 32 )
 				{
-					StopCombatMovement( navigation );
-					return;
+					if ( id != JediWeaponId.Thermal || (!Charging && clock >= thermalThrowUntil) )
+					{
+						StopCombatMovement( navigation );
+						return;
+					}
+					if ( clock >= nextStrafe )
+					{
+						strafeSide = -strafeSide;
+						nextStrafe = clock + Game.Random.Float( .6f, 1.2f );
+					}
+					goal = WorldPosition + Vector3.Cross( Vector3.Up, toward ) * (64 * strafeSide);
+					stop = 0;
+					tactical = true;
 				}
 				else
 					stop = spacing;
@@ -132,7 +145,7 @@ public sealed partial class JediNpc
 		{
 			var offset = (goal - WorldPosition).WithZ( 0 );
 			var wish = offset.Normal;
-			float distanceThisTick = Math.Min( 250 * dt, offset.Length );
+			float distanceThisTick = Math.Min( CombatSpeed * dt, offset.Length );
 			navigation.Stop();
 			navAttempted = false;
 			if ( TryGroundMove( wish, Math.Max( 16, distanceThisTick ), out _ ) &&
@@ -142,7 +155,7 @@ public sealed partial class JediNpc
 				Animation?.SetMove( Vector3.Zero );
 			return;
 		}
-		if ( FollowOriginalRoute( navigation, goal, 250, dt ) )
+		if ( FollowOriginalRoute( navigation, goal, CombatSpeed, dt ) )
 			return;
 		var chaseOffset = (goal - WorldPosition).WithZ( 0 );
 		float remaining = chaseOffset.Length - stop;
@@ -153,7 +166,7 @@ public sealed partial class JediNpc
 		}
 
 		var direction = chaseOffset.Normal;
-		float step = Math.Min( 250 * dt, remaining );
+		float step = Math.Min( CombatSpeed * dt, remaining );
 		// In open combat, keep the same grounded controller used for strafing.
 		// Ask the navmesh for a detour only when the direct approach is blocked.
 		if ( !OriginalNavigation().IsValid() && visible &&
@@ -165,7 +178,7 @@ public sealed partial class JediNpc
 			ApplyGroundMove( navigation, direct, direction * (step / dt) );
 			return;
 		}
-		if ( TryNavigate( navigation, goal, stop, 250, visible ? enemy : null ) )
+		if ( TryNavigate( navigation, goal, stop, CombatSpeed, visible ? enemy : null ) )
 			return;
 		navigation.Stop();
 		if ( !TryGroundMove( direction, step, out var next ) )
@@ -183,8 +196,29 @@ public sealed partial class JediNpc
 				return;
 			}
 		}
-		ApplyGroundMove( navigation, next, direction * 250 );
+		ApplyGroundMove( navigation, next, direction * CombatSpeed );
 	}
+	private void FleeFromHit( NavigationLayer navigation, float dt )
+	{
+		navigation.Stop();
+		var away = (WorldPosition - droidFleeFrom).WithZ( 0 ).Normal;
+		if ( away.IsNearlyZero() )
+			away = -WorldRotation.Forward;
+		float distance = CombatSpeed * dt;
+		var side = Vector3.Cross( Vector3.Up, away );
+		foreach ( var direction in new[] { away, (away + side).Normal, (away - side).Normal } )
+		{
+			if ( !TryGroundMove( direction, Math.Max( distance, 16 ), out _ ) ||
+				!TryGroundMove( direction, distance, out var next ) )
+				continue;
+			yaw = Rotation.LookAt( direction ).Angles().yaw;
+			WorldRotation = Rotation.FromYaw( yaw );
+			ApplyGroundMove( navigation, next, direction * CombatSpeed );
+			return;
+		}
+		Animation?.SetMove( Vector3.Zero );
+	}
+
 	private void StopCombatMovement( NavigationLayer navigation )
 	{
 		navigation.Stop();
@@ -196,7 +230,7 @@ public sealed partial class JediNpc
 	{
 		if ( !IsOnGround || Movement is not NavigationLayer navigation )
 			return;
-		var overlap = MovementTrace( Scene.Trace.Box( Hull, WorldPosition, WorldPosition ) ).Run();
+		var overlap = MovementTrace( Scene.Trace.Box( MovementHull, WorldPosition, WorldPosition ) ).Run();
 		if ( !overlap.StartedSolid )
 			return;
 		// Only resolve shallow floor penetration, never escape a wall or teleport out of a deep overlap.
@@ -205,7 +239,7 @@ public sealed partial class JediNpc
 		if ( !floor.Hit || floor.StartedSolid || floor.Normal.z < .7f || IsActorSupport( floor.GameObject ) || rise < 0 || rise > 4 )
 			return;
 		var corrected = WorldPosition.WithZ( floor.EndPosition.z + .5f );
-		var fit = MovementTrace( Scene.Trace.Box( Hull, corrected, corrected ) ).Run();
+		var fit = MovementTrace( Scene.Trace.Box( MovementHull, corrected, corrected ) ).Run();
 		if ( !fit.StartedSolid )
 			ApplyGroundMove( navigation, corrected, Vector3.Zero );
 	}
@@ -213,7 +247,7 @@ public sealed partial class JediNpc
 	{
 		if ( direction.LengthSquared < .01f ) return false;
 		var start = WorldPosition + Vector3.Up;
-		var trace = MovementTrace( Scene.Trace.Box( Hull, start, start + direction * 24 ) ).Run();
+		var trace = MovementTrace( Scene.Trace.Box( MovementHull, start, start + direction * 24 ) ).Run();
 		var door = trace.GameObject?.GetComponentInParent<Mover>();
 		if ( !trace.Hit || !door.IsValid() || !door.OpenForAcademyNpc( this ) )
 			return false;
@@ -232,17 +266,17 @@ public sealed partial class JediNpc
 		const float stepHeight = 18;
 		var start = position + Vector3.Up;
 		var next = position + direction * distance;
-		var sweep = MovementTrace( Scene.Trace.Box( Hull, start, next + Vector3.Up ) ).Run();
+		var sweep = MovementTrace( Scene.Trace.Box( MovementHull, start, next + Vector3.Up ) ).Run();
 		if ( sweep.StartedSolid )
 			return false;
 		var landingStart = sweep.EndPosition;
 		if ( sweep.Hit )
 		{
 			// A horizontal box cannot climb risers: sweep up, across, then down onto support.
-			var lift = MovementTrace( Scene.Trace.Box( Hull, start, start + Vector3.Up * stepHeight ) ).Run();
+			var lift = MovementTrace( Scene.Trace.Box( MovementHull, start, start + Vector3.Up * stepHeight ) ).Run();
 			if ( lift.Hit || lift.StartedSolid || IsActorSupport( sweep.GameObject ) )
 				return false;
-			var across = MovementTrace( Scene.Trace.Box( Hull, lift.EndPosition, next + Vector3.Up * (stepHeight + 1) ) ).Run();
+			var across = MovementTrace( Scene.Trace.Box( MovementHull, lift.EndPosition, next + Vector3.Up * (stepHeight + 1) ) ).Run();
 			if ( across.Hit || across.StartedSolid )
 				return false;
 			landingStart = across.EndPosition;
@@ -251,7 +285,7 @@ public sealed partial class JediNpc
 		var support = MovementTrace( Scene.Trace.Ray( landingStart, next - Vector3.Up * 36 ) ).Run();
 		if ( !support.Hit || support.StartedSolid || support.Normal.z < .7f || IsActorSupport( support.GameObject ) )
 			return false;
-		var ground = MovementTrace( Scene.Trace.Box( Hull, landingStart, next - Vector3.Up * 36 ) ).Run();
+		var ground = MovementTrace( Scene.Trace.Box( MovementHull, landingStart, next - Vector3.Up * 36 ) ).Run();
 		if ( !ground.Hit || ground.StartedSolid || ground.Normal.z < .7f || IsActorSupport( ground.GameObject ) || ground.EndPosition.z - position.z > stepHeight )
 			return false;
 		destination = ground.EndPosition + Vector3.Up * .1f;

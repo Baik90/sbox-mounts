@@ -10,7 +10,9 @@ public sealed record JediBotProfile( string Id, string Name, string Model, strin
 	public float CombatTurnSpeed { get; init; } = .01f;
 	public float MaxTurn { get; init; } = 180;
 	public string ModelMount { get; init; } = "jediacademy";
-	public string ModelPath => $"mount://{ModelMount}/models/players/{Model}/model.glm.vmdl";
+	public string ModelPath => $"mount://{ModelMount}/{CharacterSource( Model )}.vmdl";
+	internal static string CharacterSource( string model ) =>
+		$"models/players/{model}/{(model == "mouse" ? "lower.md3" : "model.glm")}";
 	public float ReactionMilliseconds( int skill ) => Math.Clamp( Reflex / Math.Clamp( skill, 1, 5 ), 0, 2000 );
 	public float AimErrorDegrees( int skill ) => PerfectAim ? 0 : Accuracy / Math.Clamp( skill, 1, 5 );
 }

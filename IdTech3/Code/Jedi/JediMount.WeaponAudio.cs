@@ -21,7 +21,7 @@ public abstract partial class JediMount
 				return cached;
 			var bytes = ReadFile( path );
 			var options = new SoundFile.LoadOptions { Loop = true };
-			string key = "jediacademy/loop/" + path + ".vsnd";
+			string key = $"{Ident}/loop/{path}.vsnd";
 			return weaponLoops[path] = path.EndsWith( ".mp3" ) ? SoundFile.FromMp3( key, JediAudio.Mp3Payload( bytes ), options ) : SoundFile.FromWav( key, bytes, options );
 		}
 	}

@@ -14,12 +14,17 @@ public abstract partial class JediMount
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, weapon.PrefabPath, loader );
 		}
-		foreach ( var preset in JediNpcPresets.All )
+		foreach ( var preset in JediNpcPresets.Outcast )
 		{
-			if ( !fileSystem.Exists( $"models/players/{preset.Model}/model.glm" ) ) continue;
-			var weapon = JediWeapons.Get( preset.Weapon );
-			var weaponMount = fileSystem.Exists( OutcastWeaponModel( weapon ) ) ? Ident : "jediacademy";
-			var loader = new JediNpcLoader( preset, $"mount://{weaponMount}/{weapon.PrefabPath}" );
+			if ( !fileSystem.Exists( JediBotProfile.CharacterSource( preset.Model ) ) ) continue;
+			string weaponPath = null;
+			if ( preset.Weapon is { } weaponId )
+			{
+				var weapon = JediWeapons.Get( weaponId );
+				var weaponMount = fileSystem.Exists( OutcastWeaponModel( weapon ) ) ? Ident : "jediacademy";
+				weaponPath = $"mount://{weaponMount}/{weapon.PrefabPath}";
+			}
+			var loader = new JediNpcLoader( preset, weaponPath );
 			loader.Tags.Add( "npc" );
 			context.Add( ResourceType.PrefabFile, preset.PrefabPath, loader );
 		}
@@ -79,8 +84,9 @@ public abstract partial class JediMount
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, $"weapons/saber_{color.ToString().ToLowerInvariant()}.prefab", loader );
 		}
-		foreach ( var preset in JediNpcPresets.All )
+		foreach ( var preset in JediNpcPresets.Academy )
 		{
+			if ( !fileSystem.Exists( JediBotProfile.CharacterSource( preset.Model ) ) ) continue;
 			var loader = new JediNpcLoader( preset );
 			loader.Tags.Add( "npc" );
 			context.Add( ResourceType.PrefabFile, preset.PrefabPath, loader );
