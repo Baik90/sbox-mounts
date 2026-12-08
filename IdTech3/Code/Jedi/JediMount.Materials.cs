@@ -32,6 +32,7 @@ public abstract partial class JediMount
 
 	private static async Task<Shader> LoadMountShader( string path )
 	{
+		await GameTask.MainThread();
 		var shader = Shader.Load( path );
 		if ( shader?.IsValid == true && !shader.IsError )
 			return shader;

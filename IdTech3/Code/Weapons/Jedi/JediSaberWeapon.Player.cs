@@ -4,6 +4,7 @@ public sealed partial class JediSaberWeapon
 {
 	private PlayerController animatedPlayer;
 	private SkinnedModelRenderer playerRenderer;
+	private readonly HashSet<ModelRenderer> hiddenCosmetics = new();
 	private readonly JediCharacterPose playerPose = new();
 	private GhoulBolt playerHand;
 	private Action restorePlayer;
@@ -19,7 +20,7 @@ public sealed partial class JediSaberWeapon
 			RestorePlayerMode();
 			return;
 		}
-		if ( animatedPlayer != player )
+		if ( animatedPlayer != player || playerRenderer != player.Renderer )
 			RestorePlayerMode();
 		if ( !player.Renderer.IsValid() )
 			return;
@@ -38,9 +39,6 @@ public sealed partial class JediSaberWeapon
 			var oldTransform = renderer.LocalTransform;
 			var animator = player.UseAnimatorControls;
 			var oldSequenceBlend = renderer.Sequence.Blending;
-			var attachments = renderer.GameObject.GetComponentsInChildren<ModelRenderer>().Where( r => r != renderer && r.GameObject != WorldModel ).Select( r => (Renderer: r, Visible: r.RenderOptions.Game) ).ToArray();
-			foreach ( var attachment in attachments )
-				attachment.Renderer.RenderOptions.Game = false;
 			var walkMode = player.Mode as Sandbox.Movement.MoveModeWalk;
 			Action restoreWalk = null;
 			if ( walkMode != null )
@@ -71,9 +69,6 @@ public sealed partial class JediSaberWeapon
 			restorePlayer = () =>
 			{
 				restoreWalk?.Invoke();
-				foreach ( var attachment in attachments )
-					if ( attachment.Renderer.IsValid() )
-						attachment.Renderer.RenderOptions.Game = attachment.Visible;
 				if ( renderer.IsValid() )
 				{
 					renderer.SceneModel?.ClearBoneOverrides();
@@ -115,6 +110,7 @@ public sealed partial class JediSaberWeapon
 			RestorePlayerMode();
 			return;
 		}
+		HidePlayerCosmetics( player );
 		var angles = player.EyeTransform.Rotation.Angles();
 		playerRenderer.WorldPosition = player.WorldPosition;
 		var viewRotation = Rotation.FromYaw( angles.yaw );
@@ -153,9 +149,29 @@ public sealed partial class JediSaberWeapon
 				WorldModel.WorldTransform = SaberInFlight ? ThrownHilt : playerHilt;
 		}
 	}
+	private void HidePlayerCosmetics( PlayerController player )
+	{
+		foreach ( var renderer in player.GameObject.GetComponentsInChildren<ModelRenderer>() )
+		{
+			if ( renderer == playerRenderer || renderer.GameObject == WorldModel || !renderer.Enabled )
+				continue;
+
+			if ( !renderer.GameObject.Tags.Has( "clothing" ) &&
+				(renderer is not SkinnedModelRenderer skinned || skinned.BoneMergeTarget != playerRenderer) )
+				continue;
+
+			hiddenCosmetics.Add( renderer );
+			renderer.Enabled = false;
+		}
+	}
+
 	private void RestorePlayerMode()
 	{
 		restorePlayer?.Invoke();
+		foreach ( var renderer in hiddenCosmetics )
+			if ( renderer.IsValid() )
+				renderer.Enabled = true;
+		hiddenCosmetics.Clear();
 		restorePlayer = null;
 		animatedPlayer = null;
 		playerRenderer = null;
