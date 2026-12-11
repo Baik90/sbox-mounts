@@ -132,7 +132,8 @@ public sealed partial class JediSaberWeapon
 		bool standing = player.IsOnGround && !player.IsDucking &&
 			velocity.WithZ( 0 ).Length < 8 && intent.WithZ( 0 ).Length < 8;
 		bool ignitionPose = standing && BladeTransitioning && !ShowingGuard && !SaberInFlight && ForcePushPose <= 0;
-		bool fullBody = ignitionPose || (SwingBusy && velocity.WithZ( 0 ).Length < 8 && player.IsOnGround && !player.IsDucking);
+		bool spin = JediSaberRules.IsSpinningTransition( PoseSequence );
+		bool fullBody = spin || ignitionPose || (SwingBusy && velocity.WithZ( 0 ).Length < 8 && player.IsOnGround && !player.IsDucking);
 		if ( standing && Ignited && !fullBody )
 			legs = "both_stand2idle1";
 		if ( fullBody )
@@ -141,7 +142,7 @@ public sealed partial class JediSaberWeapon
 			playerRenderer.Sequence.Name = legs;
 			playerRenderer.Sequence.Time = PoseTime;
 		}
-		if ( playerPose.Apply( playerRenderer, legs, fullBody ? 1 : movement.Playback, FollowLocomotionTorso ? legs : PoseSequence, PoseTime, Math.Clamp( angles.pitch, -60, 60 ), -legsYaw, .1f, !fullBody && movement.MirrorLegs, followLegsTime: FollowLocomotionTorso ) && playerHand != null )
+		if ( playerPose.Apply( playerRenderer, legs, fullBody ? 1 : movement.Playback, FollowLocomotionTorso ? legs : PoseSequence, PoseTime, Math.Clamp( angles.pitch, -60, 60 ), -legsYaw, .1f, !fullBody && movement.MirrorLegs, followLegsTime: FollowLocomotionTorso, authoredFullBody: spin ) && playerHand != null )
 		{
 			playerHilt = playerRenderer.WorldTransform.ToWorld( playerHand.Evaluate( index => playerPose.BonePose( playerRenderer, index ) ) );
 			hasPlayerHilt = true;

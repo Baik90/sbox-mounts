@@ -10,6 +10,11 @@ public sealed partial class JediNpc
 	private float thermalThrowUntil;
 	private float nextStrafe, nextBackoff, backoffUntil, nextDefense, nextPower, chargeDuration;
 	private int strafeSide = 1;
+	private SaberThreat observedSaberThreat;
+	private float saberThreatSince;
+	private bool pressingSaberOpening;
+
+	private enum SaberThreat { None, Windup, Active, Recovery }
 	private bool defending, strongPower, chargingSecondary;
 	private JediWeaponId chargingWeapon;
 	[Sync( SyncFlags.FromHost )] internal bool Charging { get; private set; }
@@ -30,10 +35,15 @@ public sealed partial class JediNpc
 		Charging = false;
 		chargeUntil = 0;
 		backoffUntil = nextBackoff = nextDefense = nextStrafe = 0;
+		observedSaberThreat = SaberThreat.None;
+		saberThreatSince = clock;
+		pressingSaberOpening = false;
 		defending = false;
 	}
-	private JediWeaponId EnemyWeapon => enemy?.GetComponent<JediNpc>()?.Weapon is JediWeapon gun ? gun.WeaponId
-		: enemy?.GetComponent<BaseInventoryComponent>()?.ActiveItem is JediWeapon playerGun ? playerGun.WeaponId : JediWeaponId.Blaster;
+
+	private JediWeapon EnemyJediWeapon => enemy?.GetComponent<JediNpc>()?.Weapon as JediWeapon
+		?? enemy?.GetComponent<BaseInventoryComponent>()?.ActiveItem as JediWeapon;
+	private JediWeaponId EnemyWeapon => EnemyJediWeapon?.WeaponId ?? JediWeaponId.Blaster;
 	private void UpdateSaberTactics( float distance )
 	{
 		if ( Weapon is not JediSaberWeapon saber )
@@ -52,7 +62,7 @@ public sealed partial class JediNpc
 			nextPower = clock + Game.Random.Float( 3, 15 );
 		}
 		float health = TargetHealth( enemy );
-		if ( !saber.SwingBusy )
+		if ( !saber.SwingBusy && !saber.IsRecovering )
 			saber.Style = JediBotCombat.SaberStyle( health, Skill, strongPower );
 		if ( distance > 128 )
 		{
@@ -64,6 +74,8 @@ public sealed partial class JediNpc
 			defending = !defending;
 			nextDefense = clock + Game.Random.Float( .5f, 2 );
 		}
+		if ( !IsDroid && ReactToSaberPhase( EnemyJediWeapon as JediSaberWeapon, distance ) )
+			return;
 		if ( !IsDroid && EnemyWeapon == JediWeaponId.Saber && distance < 80 && clock >= nextBackoff )
 		{
 			if ( Game.Random.Int( 1, 10 ) < 8 )
@@ -71,12 +83,55 @@ public sealed partial class JediNpc
 			nextBackoff = clock + Game.Random.Float( .9f, 1.3f );
 		}
 	}
+	private bool ReactToSaberPhase( JediSaberWeapon opponent, float distance )
+	{
+		pressingSaberOpening = false;
+		var threat = SaberThreat.None;
+		if ( opponent.IsValid() && distance < 80 && !IsAirborne && MathF.Abs( enemy.WorldPosition.z - WorldPosition.z ) <= 24 )
+		{
+			if ( opponent.IsRecovering || (opponent.SwingBusy && opponent.SwingAge >= opponent.SwingDuration) || opponent.SaberInFlight )
+				threat = SaberThreat.Recovery;
+			else if ( opponent.Attacking )
+				threat = SaberThreat.Active;
+			else if ( opponent.SwingBusy )
+				threat = SaberThreat.Windup;
+		}
+
+		// Finishing the windup does not reset the bot's reaction delay for that strike.
+		if ( threat != observedSaberThreat && !(observedSaberThreat == SaberThreat.Windup && threat == SaberThreat.Active) )
+			saberThreatSince = clock;
+		observedSaberThreat = threat;
+		if ( threat == SaberThreat.None )
+			return false;
+		if ( clock - saberThreatSince < Profile.ReactionMilliseconds( Skill ) / 1000f )
+			return true;
+
+		if ( threat == SaberThreat.Recovery )
+		{
+			defending = false;
+			pressingSaberOpening = true;
+			backoffUntil = 0;
+		}
+		else
+		{
+			defending = true;
+			if ( distance < 64 )
+				backoffUntil = clock + .2f;
+		}
+		return true;
+	}
+
 	private void MoveForCombat( Vector3 point, float distance, bool visible, float dt )
 	{
 		if ( Movement is not NavigationLayer navigation )
 			return;
 		if ( visible )
 			UpdateSaberTactics( distance );
+		else
+		{
+			observedSaberThreat = SaberThreat.None;
+			pressingSaberOpening = false;
+		}
 		if ( !SearchAndDestroy )
 		{
 			StopCombatMovement( navigation );
@@ -95,7 +150,7 @@ public sealed partial class JediNpc
 			{
 				float forward = clock < backoffUntil ? -1 : distance > 54 ? 1 : 0;
 				var wish = toward * forward;
-				if ( distance < 80 && !HasBipedDroidRig )
+				if ( distance < 80 && !HasBipedDroidRig && !pressingSaberOpening )
 					wish += Vector3.Cross( Vector3.Up, toward ) * strafeSide;
 				if ( !wish.IsNearlyZero() )
 				{
@@ -148,7 +203,14 @@ public sealed partial class JediNpc
 			float distanceThisTick = Math.Min( CombatSpeed * dt, offset.Length );
 			navigation.Stop();
 			navAttempted = false;
-			if ( TryGroundMove( wish, Math.Max( 16, distanceThisTick ), out _ ) &&
+			if ( id == JediWeaponId.Saber && !HasBipedDroidRig )
+			{
+				if ( TrySaberCombatStep( wish, distanceThisTick, out var stepPosition ) )
+					ApplyGroundMove( navigation, stepPosition, (stepPosition - WorldPosition).WithZ( 0 ) / dt );
+				else
+					Animation?.SetMove( Vector3.Zero );
+			}
+			else if ( TryGroundMove( wish, Math.Max( 16, distanceThisTick ), out _ ) &&
 				TryGroundMove( wish, distanceThisTick, out var stepPosition ) )
 				ApplyGroundMove( navigation, stepPosition, wish * (distanceThisTick / dt) );
 			else
@@ -198,6 +260,31 @@ public sealed partial class JediNpc
 		}
 		ApplyGroundMove( navigation, next, direction * CombatSpeed );
 	}
+	private bool TrySaberCombatStep( Vector3 direction, float step, out Vector3 destination )
+	{
+		if ( IsSafeSaberStep( direction, step, out destination ) )
+			return true;
+
+		var toward = (enemy.WorldPosition - WorldPosition).WithZ( 0 ).Normal;
+		var side = Vector3.Cross( Vector3.Up, toward ) * strafeSide;
+		if ( !pressingSaberOpening && !side.IsNearlyZero() &&
+			IsSafeSaberStep( -side, step, out destination ) )
+		{
+			strafeSide = -strafeSide;
+			return true;
+		}
+		return false;
+	}
+
+	private bool IsSafeSaberStep( Vector3 direction, float step, out Vector3 destination )
+	{
+		destination = WorldPosition;
+		const float maxDrop = 18;
+		return TryProbeGroundPath( WorldPosition, direction, Math.Max( 32, step ), out var ground ) &&
+			ground.z >= WorldPosition.z - maxDrop &&
+			TryGroundMove( direction, step, out destination ) && destination.z >= WorldPosition.z - maxDrop;
+	}
+
 	private void FleeFromHit( NavigationLayer navigation, float dt )
 	{
 		navigation.Stop();

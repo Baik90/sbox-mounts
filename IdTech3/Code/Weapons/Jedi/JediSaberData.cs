@@ -40,6 +40,32 @@ public static class JediSaberRules
 	[SkipHotload] private static readonly string[] Ends = ["b_", "bl", "br", "_l", "_r", "tl", "tr"];
 	public static string StartSequence( JediSaberStyle style, int cut ) => $"both_s{Math.Clamp( (int)style, 1, 3 )}_s1_{Starts[Math.Clamp( cut, 0, 6 )]}";
 	public static string ReturnSequence( JediSaberStyle style, int cut ) => $"both_r{Math.Clamp( (int)style, 1, 3 )}_{Ends[Math.Clamp( cut, 0, 6 )]}_s1";
+	internal static string StartQuadrant( int cut ) => Starts[cut];
+
+	public static string ChainSequence( JediSaberStyle style, int previousCut, int nextCut )
+	{
+		var from = Ends[previousCut];
+		var to = Starts[nextCut];
+		if ( from == to )
+			return null;
+
+		// In the MP transition table, bottom uses the bottom-right row except for BR itself.
+		if ( from == "b_" )
+			from = to == "br" ? "bl" : "br";
+
+		return $"both_t{(int)style}_{from}_{to}";
+	}
+
+	// BG_SpinningSaberAnim: these authored transitions move the entire body.
+	public static bool IsSpinningTransition( string sequence ) => sequence is
+		"both_t1_br_bl" or "both_t1__r__l" or "both_t1__r_bl" or "both_t1_tr_bl" or
+		"both_t1_br_tl" or "both_t1_br__l" or "both_t1_tl_br" or "both_t1__l_br" or
+		"both_t1__l__r" or "both_t1_bl_br" or "both_t1_bl__r" or "both_t1_bl_tr" or
+		"both_t2_br__l" or "both_t2_br_bl" or "both_t2__r_bl" or "both_t2__l_br" or
+		"both_t2_bl_br" or "both_t2_bl__r" or
+		"both_t3_br__l" or "both_t3_br_bl" or "both_t3__r_bl" or "both_t3__l_br" or
+		"both_t3_bl_br" or "both_t3_bl__r";
+
 	public static int SelectCut( Vector3 move ) => move.y < -10 ? move.x > 10 ? 2 : move.x < -10 ? 6 : 4
 		: move.y > 10 ? move.x > 10 ? 1 : move.x < -10 ? 5 : 3 : 0;
 

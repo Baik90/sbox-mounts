@@ -117,8 +117,11 @@ public sealed partial class JediNpcAnimator : Component
 			torso = legs;
 			followLegsTime = true;
 		}
+		bool spin = JediSaberRules.IsSpinningTransition( torso ) && renderer.Sequence.SequenceNames.Contains( torso );
+		if ( spin )
+			legs = torso;
 		const float blend = .09f;
-		if ( !pose.Apply( renderer, legs, locomotion.Playback, torso, time, Npc.AimPitch, blendSeconds: blend, mirrorLegs: locomotion.MirrorLegs, followLegsTime: followLegsTime )
+		if ( !pose.Apply( renderer, legs, spin ? 1 : locomotion.Playback, torso, time, Npc.AimPitch, blendSeconds: blend, mirrorLegs: !spin && locomotion.MirrorLegs, followLegsTime: followLegsTime, authoredFullBody: spin )
 			&& (Npc.Weapon is not JediSaberWeapon || !pose.Apply( renderer, legs, locomotion.Playback, "both_stand2", 0, Npc.AimPitch, blendSeconds: blend, mirrorLegs: locomotion.MirrorLegs )) )
 		{
 			// Non-humanoid GLA rigs provide their own full-body sequences.

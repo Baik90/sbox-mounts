@@ -45,7 +45,7 @@ public sealed class JediCharacterPose : IDisposable
 		foreach ( var bone in bones )
 		{
 			var local = bone.Parent == null ? targets[bone.Index] : targets[bone.Parent.Index].ToLocal( targets[bone.Index] );
-			float amount = Math.Clamp( (IsUpper( bone.Index ) ? torsoBlendAge : blendAge) / seconds, 0, 1 );
+			float amount = seconds > 0 ? Math.Clamp( (IsUpper( bone.Index ) ? torsoBlendAge : blendAge) / seconds, 0, 1 ) : 1;
 			amount = amount * amount * (3 - 2 * amount);
 			if ( blendFrom.TryGetValue( bone.Index, out var from ) )
 			{
@@ -76,7 +76,7 @@ public sealed class JediCharacterPose : IDisposable
 			}
 		}
 	}
-	public bool Apply( SkinnedModelRenderer renderer, string legs, float playback, string weaponPose, float poseTime, float aimPitch, float aimYaw = 0, float blendSeconds = 0, bool mirrorLegs = false, bool followLegsTime = false )
+	public bool Apply( SkinnedModelRenderer renderer, string legs, float playback, string weaponPose, float poseTime, float aimPitch, float aimYaw = 0, float blendSeconds = 0, bool mirrorLegs = false, bool followLegsTime = false, bool authoredFullBody = false )
 	{
 		if ( !renderer.IsValid() || renderer.Model is not { IsError: false } model || renderer.SceneModel is not { } sceneModel || !sceneModel.IsValid() )
 			return false;
@@ -102,16 +102,22 @@ public sealed class JediCharacterPose : IDisposable
 		}
 		if ( blendSeconds > 0 )
 			renderer.Sequence.Blending = false;
-		renderer.Sequence.Looping = !legs.Contains( "jump" ) && !legs.Contains( "land" ) && !legs.StartsWith( "both_a" ) && !legs.StartsWith( "both_s1_" ) && !legs.StartsWith( "both_s2_" ) && !legs.StartsWith( "both_s3_" ) && !legs.StartsWith( "both_r1_" ) && !legs.StartsWith( "both_r2_" ) && !legs.StartsWith( "both_r3_" );
+		renderer.Sequence.Looping = !authoredFullBody && !legs.Contains( "jump" ) && !legs.Contains( "land" ) && !legs.StartsWith( "both_a" ) && !legs.StartsWith( "both_s1_" ) && !legs.StartsWith( "both_s2_" ) && !legs.StartsWith( "both_s3_" ) && !legs.StartsWith( "both_r1_" ) && !legs.StartsWith( "both_r2_" ) && !legs.StartsWith( "both_r3_" );
 		renderer.Sequence.PlaybackRate = playback;
 		sceneModel.ClearBoneOverrides();
 		// The live renderer can still expose its bind pose after a model swap.
 		lowerBody.CurrentSequence.Name = legs;
-		lowerBody.CurrentSequence.Time = renderer.Sequence.Time;
+		lowerBody.CurrentSequence.Time = authoredFullBody ? poseTime : renderer.Sequence.Time;
 		lowerBody.Update( 0 );
 		foreach ( var bone in model.Bones.AllBones )
 			sceneModel.SetBoneOverride( bone.Index, lowerBody.GetBoneWorldTransform( bone.Index ) );
 		sceneModel.Update( 0 );
+		if ( authoredFullBody )
+		{
+			combined.Clear();
+			BlendPose( renderer, legs, weaponPose, blendSeconds, false );
+			return true;
+		}
 		if ( mirrorLegs )
 		{
 			// The two original run-strafe clips are identical. Reflect only leg motion,

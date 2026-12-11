@@ -31,6 +31,7 @@ public sealed partial class JediSaberWeapon : JediWeapon
 	{
 		get; private set;
 	}
+	[Sync] private string SwingStartSequence { get; set; }
 	[Sync] public JediSaberStyle SwingStyle { get; private set; } = JediSaberStyle.Medium;
 	[Sync]
 	private TimeUntil NextToggle
@@ -68,12 +69,12 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		JediSaberStyle.Strong => "both_saberslow_stance",
 		_ => "both_stand2"
 	};
-	public string PoseSequence => ShowingGuard ? GuardSequence
+	public string PoseSequence => RecoveringFromContact ? ContactSequence : ShowingGuard ? GuardSequence
 		: SaberInFlight ? "both_saberpull" : ForcePushPose > 0 ? "both_forcepush"
 		: BladeTransitioning ? (Ignited ? "both_stand1to2" : "both_stand2to1")
-		: !SwingBusy ? ReadySequence : SwingAge < 0 ? JediSaberRules.StartSequence( SwingStyle, Cut )
+		: !SwingBusy ? ReadySequence : SwingAge < 0 ? SwingStartSequence
 		: Attacking ? JediSaberRules.AttackSequence( SwingStyle, Cut ) : JediSaberRules.ReturnSequence( SwingStyle, Cut );
-	public float PoseTime => ShowingGuard ? Math.Clamp( GuardDuration - GuardTime, 0, .05f )
+	public float PoseTime => RecoveringFromContact ? ContactDuration - ContactTime : ShowingGuard ? Math.Clamp( GuardDuration - GuardTime, 0, .05f )
 		: SaberInFlight ? Math.Clamp( ThrowPoseAge, 0, .3f ) : ForcePushPose > 0 ? Math.Clamp( .6f - ForcePushPose, 0, .6f )
 		: BladeTransitioning ? Math.Clamp( 1 - BladeTransitionTime / BladeTransitionDuration, 0, 1 ) * (Ignited ? .75f : 1f)
 		: !SwingBusy ? 0 : SwingAge < 0 ? Math.Clamp( SwingAge + StartDuration, 0, StartDuration )
@@ -86,6 +87,11 @@ public sealed partial class JediSaberWeapon : JediWeapon
 	private Vector3 oldBase, oldTip;
 	private bool hadBlade;
 	private float idleClock;
+	private const float ChainInputWindow = .15f;
+	private (Ray Aim, int Cut)? queuedSwing;
+	private int queuedSwingNumber;
+	private int lastRequestedSwing;
+	private bool CanQueueSwing => Attacking && SwingDuration - SwingAge <= ChainInputWindow;
 	public override void Configure()
 	{
 		base.Configure();
@@ -115,11 +121,11 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		RequestSaberThrow();
 	}
 
-	internal bool FollowLocomotionTorso => !Ignited && !BladeTransitioning && !SwingBusy && ForcePushPose <= 0;
+	internal bool FollowLocomotionTorso => !Ignited && !BladeTransitioning && !SwingBusy && !RecoveringFromContact && ForcePushPose <= 0;
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	private void ToggleBlade()
 	{
-		if ( !IsHeld || !IsActive || SwingBusy || SaberInFlight || NextToggle > 0 )
+		if ( !IsHeld || !IsActive || SwingBusy || RecoveringFromContact || SaberInFlight || NextToggle > 0 )
 			return;
 		Ignited = !Ignited;
 		NextToggle = BladeTransitionTime = BladeTransitionDuration;
@@ -129,7 +135,7 @@ public sealed partial class JediSaberWeapon : JediWeapon
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	private void ChangeStyle()
 	{
-		if ( !IsHeld || !IsActive || SwingBusy || SaberInFlight || NextToggle > 0 )
+		if ( !IsHeld || !IsActive || SwingBusy || RecoveringFromContact || SaberInFlight || NextToggle > 0 )
 			return;
 		Style = (JediSaberStyle)((int)Style % 3 + 1);
 		NextToggle = .2f;
@@ -141,6 +147,12 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		if ( Owner is not { } player || !player.IsValid() )
 			return;
 		var move = Rotation.FromYaw( player.EyeTransform.Rotation.Angles().yaw ).Inverse * player.WishVelocity;
+		if ( CanQueueSwing )
+		{
+			if ( lastRequestedSwing == SwingNumber )
+				return;
+			lastRequestedSwing = SwingNumber;
+		}
 		RequestPlayerSwing( JediSaberRules.SelectCut( move ) );
 	}
 	[Rpc.Host( NetFlags.OwnerOnly )]
@@ -150,12 +162,12 @@ public sealed partial class JediSaberWeapon : JediWeapon
 			return;
 		BeginSwing( new Ray( Owner.EyePosition, Owner.EyeTransform.Forward ), cut );
 	}
-	public override bool CanPrimaryAttack() => IsHeld && IsActive && !SwingBusy && !SaberInFlight && !BladeTransitioning && NextPrimaryFire <= 0;
+	public override bool CanPrimaryAttack() => IsHeld && IsActive && !SaberInFlight && !RecoveringFromContact && !BladeTransitioning && (CanQueueSwing || (!SwingBusy && NextPrimaryFire <= 0));
 	public override bool TryFire( Ray ray, bool secondary = false, float chargedSeconds = 0 )
 	{
 		if ( secondary )
 		{
-			if ( !Networking.IsHost || !IsHeld || !IsActive || SwingBusy || SaberInFlight || NextToggle > 0 )
+			if ( !Networking.IsHost || !IsHeld || !IsActive || SwingBusy || RecoveringFromContact || SaberInFlight || NextToggle > 0 )
 				return false;
 			ToggleBlade();
 			return true;
@@ -163,10 +175,19 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		var move = Holder is PlayerController player ? Rotation.FromYaw( player.EyeTransform.Rotation.Angles().yaw ).Inverse * player.Velocity : Holder is JediNpc bot ? bot.WorldRotation.Inverse * bot.BotVelocity : Vector3.Zero;
 		return BeginSwing( ray, JediSaberRules.SelectCut( move ) );
 	}
-	private bool BeginSwing( Ray ray, int cut )
+	private bool BeginSwing( Ray ray, int cut, bool chaining = false )
 	{
-		if ( !Networking.IsHost || !IsHeld || !IsActive || SwingBusy || SaberInFlight || ShowingGuard || BladeTransitioning || ForcePushPose > 0 || !ray.Position.IsFinite || !ray.Forward.IsFinite || ray.Forward.Length < .9f )
+		if ( !Networking.IsHost || !IsHeld || !IsActive || SaberInFlight || ShowingGuard || RecoveringFromContact || BladeTransitioning || ForcePushPose > 0 || !ray.Position.IsFinite || !ray.Forward.IsFinite || ray.Forward.Length < .9f )
 			return false;
+		if ( !chaining && SwingBusy )
+		{
+			if ( CanQueueSwing )
+			{
+				queuedSwing = (ray, cut);
+				queuedSwingNumber = SwingNumber;
+			}
+			return false;
+		}
 		EnsureSampling();
 		if ( sampler == null )
 			return false;
@@ -182,13 +203,19 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		float attack = Duration( JediSaberRules.AttackSequence( style, cut ) );
 		if ( attack <= 0 )
 			return false;
-		float start = Duration( JediSaberRules.StartSequence( style, cut ) );
+		var startSequence = chaining
+			? JediSaberRules.ChainSequence( style, Cut, cut )
+			: JediSaberRules.StartSequence( style, cut );
+		float start = startSequence == null ? 0 : Duration( startSequence );
+		if ( chaining && startSequence != null && start <= 0 )
+			return false;
 		float finish = Duration( JediSaberRules.ReturnSequence( style, cut ) );
 		// No animation may leave a permanent input lock (including invalid clip durations).
 		SwingStyle = style;
 		Cut = cut;
 		SwingDuration = attack;
 		StartDuration = start;
+		SwingStartSequence = startSequence;
 		ReturnDuration = finish;
 		SwingAge = -start;
 		SwingNumber++;
@@ -211,17 +238,25 @@ public sealed partial class JediSaberWeapon : JediWeapon
 			{
 				Ignited = false;
 				SaberInFlight = false;
+				queuedSwing = null;
+				ContactTime = 0;
 				hadBlade = false;
 				return;
 			}
 			UpdateForceHost();
 			SimulateSaberThrow( Time.Delta );
 			SimulateBlade( Time.Delta );
+			if ( queuedSwing is { } queued && !Attacking && SwingAge >= SwingDuration )
+			{
+				queuedSwing = null;
+				if ( queuedSwingNumber == SwingNumber && SwingBusy )
+					BeginSwing( queued.Aim, queued.Cut, chaining: true );
+			}
 		}
 	}
 	public void SimulateBlade( float dt )
 	{
-		if ( !Networking.IsHost || !IsHeld || !IsActive || !Ignited || SaberInFlight || !float.IsFinite( dt ) || dt <= 0 || !GetBlade( out var start, out var end ) )
+		if ( !Networking.IsHost || !IsHeld || !IsActive || !Ignited || SaberInFlight || RecoveringFromContact || !float.IsFinite( dt ) || dt <= 0 || !GetBlade( out var start, out var end ) )
 		{
 			hadBlade = false;
 			return;
@@ -233,8 +268,9 @@ public sealed partial class JediSaberWeapon : JediWeapon
 			{
 				// Sample the swept blade between poses, not a camera ray or one hit at button press.
 				int steps = hadBlade ? Math.Clamp( (int)MathF.Ceiling( Math.Max( start.Distance( oldBase ), end.Distance( oldTip ) ) / 3 ), 1, 32 ) : 1;
-				for ( int i = 1; i <= steps; i++ )
-					TraceBlade( hadBlade ? Vector3.Lerp( oldBase, start, i / (float)steps ) : start, hadBlade ? Vector3.Lerp( oldTip, end, i / (float)steps ) : end, false );
+				var blades = CollectContactBlades( start, end );
+				for ( int i = 1; i <= steps && Attacking; i++ )
+					TraceBlade( hadBlade ? Vector3.Lerp( oldBase, start, i / (float)steps ) : start, hadBlade ? Vector3.Lerp( oldTip, end, i / (float)steps ) : end, false, blades );
 			}
 		}
 		else if ( idleClock >= .1f )
@@ -246,9 +282,11 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		oldTip = end;
 		hadBlade = true;
 	}
-	private void TraceBlade( Vector3 start, Vector3 end, bool idle )
+	private void TraceBlade( Vector3 start, Vector3 end, bool idle, ContactBlade[] blades = null )
 	{
 		var hit = Scene.Trace.Ray( start, end ).Radius( 1 ).UseHitboxes().IgnoreGameObjectHierarchy( Attacker ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "viewmodel", "jedi_projectile" ).Run();
+		if ( !idle && TryBladeContact( start, hit.Hit ? hit.EndPosition : end, blades ) )
+			return;
 		if ( !hit.Hit )
 			return;
 		var victim = hit.GameObject?.GetComponentInParent<Component.IDamageable>();
@@ -268,10 +306,7 @@ public sealed partial class JediSaberWeapon : JediWeapon
 		if ( defender != null && defender.CanGuard( start ) )
 		{
 			if ( !idle )
-				defender.PresentGuard( hit.EndPosition );
-			var contact = defender.GetBlade( out var guardBase, out var guardTip )
-				? JediSaberRules.Closest( hit.EndPosition, guardBase, guardTip ) : hit.EndPosition;
-			SaberImpact( contact, hit.Normal, false, true );
+				ResolveBladeContact( defender, hit.EndPosition, hit.Normal );
 			return;
 		}
 		float damage = idle ? 1 : JediSaberRules.Damage( SwingStyle, Math.Clamp( SwingAge / SwingDuration, 0, 1 ), defender != null );
@@ -283,7 +318,7 @@ public sealed partial class JediSaberWeapon : JediWeapon
 	private Ray GuardRay => Holder is JediNpc npc
 		? new Ray( npc.EyePosition, Rotation.From( npc.AimPitch, npc.WorldRotation.Angles().yaw, 0 ).Forward )
 		: Owner is { IsValid: true } owner ? new Ray( owner.EyePosition, owner.EyeAngles.ToRotation().Forward ) : AimRay;
-	public bool CanGuard( Vector3 attackOrigin ) => IsHeld && IsActive && Ignited && !SaberInFlight && !Attacking && (attackOrigin - GuardRay.Position).Normal.Dot( GuardRay.Forward ) > .3f;
+	public bool CanGuard( Vector3 attackOrigin ) => IsHeld && IsActive && Ignited && !SaberInFlight && !Attacking && !RecoveringFromContact && (attackOrigin - GuardRay.Position).Normal.Dot( GuardRay.Forward ) > .3f;
 	public bool TryDeflect( JediProjectile projectile, Vector3 from, Vector3 to, bool npcBodyContact = false )
 	{
 		if ( projectile.Attacker == Attacker || !CanGuard( from ) || projectile.Shot.Kind != JediShotKind.Bolt || projectile.Shot.SplashDamage > 0 || !GetBlade( out var a, out var b ) )
